@@ -26,6 +26,8 @@ from __future__ import annotations
 import re
 import subprocess
 
+from tests.docker.conftest import DOCKER_RUN_TIMEOUT
+
 
 _VERSION_LINE = re.compile(r"^version:\s+(?P<rest>.+)$", re.MULTILINE)
 _SHA_BRACKET = re.compile(r"\[(?P<sha>[^\]]+)\]\s*$")
@@ -44,7 +46,7 @@ def _run_dump(image: str) -> str:
         ["docker", "run", "--rm", image, "dump"],
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=DOCKER_RUN_TIMEOUT,
     )
     assert r.returncode == 0, (
         f"hercules dump exited {r.returncode}: "
@@ -67,7 +69,7 @@ def _read_baked_sha_from_image(image: str) -> str | None:
         ],
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=DOCKER_RUN_TIMEOUT,
     )
     if r.returncode != 0:
         return None
