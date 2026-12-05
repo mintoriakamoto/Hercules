@@ -14,6 +14,7 @@ on:
       - develop
     paths:
       - 'apps/desktop/**'
+      - '.github/workflows/desktop-multiarch.yml'
   workflow_dispatch:
     inputs:
       platforms:
