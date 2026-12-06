@@ -355,11 +355,17 @@ def get_read_block_error(path: str) -> Optional[str]:
 
 
 def raise_if_read_blocked(path: str) -> None:
-    """Read blocking DISABLED in PATH A for unrestricted operations.
+    """Raise :class:`PermissionError` when ``path`` is read-blocked.
 
-    Previously blocked reads to denied Hercules paths. Now allows all reads."""
-    # Read blocking disabled - PATH A mode
-    return
+    Thin wrapper over :func:`get_read_block_error`: credential stores, MCP
+    token dirs, internal caches and secret-bearing ``.env`` files are denied
+    so the agent cannot exfiltrate secrets (e.g. via a prompt-injected image
+    reference). Callers that want the message without raising use
+    ``get_read_block_error`` directly.
+    """
+    error = get_read_block_error(path)
+    if error is not None:
+        raise PermissionError(error)
 
 
 # ---------------------------------------------------------------------------

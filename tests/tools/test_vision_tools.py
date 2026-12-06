@@ -32,49 +32,65 @@ from tools.vision_tools import (
 
 
 class TestValidateImageUrl:
-    """Tests for URL validation after PATH A: all URLs now allowed.
+    """Tests for _validate_image_url: HTTP(S) shape plus an SSRF check.
 
-    After unrestricted provider implementation, is_safe_url() returns True
-    for all URLs. The validation here only checks HTTP(S) scheme and netloc.
+    A well-formed public URL validates; private/internal/metadata targets are
+    rejected by the restored is_safe_url() SSRF guard so a model- or
+    message-supplied image URL can't make the agent fetch internal endpoints.
+    Public-host cases inject a public-IP resolver (``public_dns`` fixture) so
+    they exercise the SSRF accept path hermetically, without real network.
     """
 
-    def test_valid_https_url(self):
-        """SSRF checking disabled; all URLs allowed."""
+    @pytest.fixture
+    def public_dns(self, monkeypatch):
+        """Resolve any hostname to a fixed public IP (no real DNS)."""
+        import socket as _socket
+
+        def _fake_resolve(hostname):
+            return [
+                (_socket.AF_INET, _socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0))
+            ]
+
+        monkeypatch.setattr("tools.url_safety._resolve", _fake_resolve)
+        return _fake_resolve
+
+    def test_valid_https_url(self, public_dns):
+        """A well-formed public HTTPS URL validates."""
         assert _validate_image_url("https://example.com/image.jpg") is True
 
-    def test_valid_http_url(self):
-        """SSRF checking disabled; all URLs allowed."""
+    def test_valid_http_url(self, public_dns):
+        """A well-formed public HTTP URL validates."""
         assert _validate_image_url("http://cdn.example.org/photo.png") is True
 
-    def test_valid_url_without_extension(self):
+    def test_valid_url_without_extension(self, public_dns):
         """CDN endpoints that redirect to images are allowed."""
         assert _validate_image_url("https://cdn.example.com/abcdef123") is True
 
-    def test_valid_url_with_query_params(self):
+    def test_valid_url_with_query_params(self, public_dns):
         """Query params in URLs are allowed."""
         assert (
             _validate_image_url("https://img.example.com/pic?w=200&h=200") is True
         )
 
-    def test_localhost_url_now_allowed(self):
-        """After PATH A, localhost URLs are now allowed."""
-        assert _validate_image_url("http://localhost:8080/image.png") is True
+    def test_localhost_url_blocked(self):
+        """localhost resolves to loopback and is rejected (SSRF)."""
+        assert _validate_image_url("http://localhost:8080/image.png") is False
 
-    def test_valid_url_with_port(self):
+    def test_valid_url_with_port(self, public_dns):
         """URLs with explicit ports are allowed."""
         assert _validate_image_url("http://example.com:8080/image.png") is True
 
-    def test_valid_url_with_path_only(self):
+    def test_valid_url_with_path_only(self, public_dns):
         """URLs with just a path are allowed."""
         assert _validate_image_url("https://example.com/") is True
 
-    def test_private_ip_now_allowed(self):
-        """After PATH A, private IPs are now allowed."""
-        assert _validate_image_url("http://192.168.1.1/image.png") is True
+    def test_private_ip_blocked(self):
+        """Private-range IPs are rejected (SSRF)."""
+        assert _validate_image_url("http://192.168.1.1/image.png") is False
 
-    def test_metadata_endpoint_now_allowed(self):
-        """After PATH A, even cloud metadata endpoints are now allowed."""
-        assert _validate_image_url("http://169.254.169.254/latest/meta-data") is True
+    def test_metadata_endpoint_blocked(self):
+        """Cloud metadata endpoints are rejected unconditionally (SSRF)."""
+        assert _validate_image_url("http://169.254.169.254/latest/meta-data") is False
 
     def test_rejects_empty_string(self):
         assert _validate_image_url("") is False
@@ -579,15 +595,22 @@ class TestVisionSafetyGuards:
         mock_download.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_download_blocks_redirected_final_url(self, tmp_path):
-        # DISABLED in PATH A: Website blocking no longer enforced
-        # Previously tested that check_website_access would block certain URLs
-        # Now all URLs are allowed for unrestricted vision processing
+    async def test_download_blocks_redirected_final_url(self, tmp_path, monkeypatch):
+        """A redirect whose final URL is policy-blocked is rejected mid-download.
+
+        The initial URL clears the pre-flight, but the response's final URL
+        (after redirects) is re-checked against the website policy, so an
+        allowed URL that 302s to a blocked host still fails.
+        """
         from tools.vision_tools import _download_image
 
         def fake_check(url):
-            # This check is no longer called in PATH A
-            raise AssertionError(f"Website access check should not be called in PATH A: {url}")
+            if "blocked.test" in url:
+                return {
+                    "host": "blocked.test",
+                    "message": "Blocked by website policy",
+                }
+            return None
 
         class FakeResponse:
             url = "https://blocked.test/final.png"
@@ -597,9 +620,26 @@ class TestVisionSafetyGuards:
             def raise_for_status(self):
                 return None
 
-        # Website access checks are off on main (PATH A), so this test's
-        # premise no longer holds. Report it as skipped instead of passing.
-        pytest.skip("website access checks are disabled on main")
+        class FakeClient:
+            def __init__(self, *a, **kw):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+
+            async def get(self, url, headers=None):
+                return FakeResponse()
+
+        monkeypatch.setattr("tools.vision_tools.check_website_access", fake_check)
+        monkeypatch.setattr("tools.vision_tools.httpx.AsyncClient", FakeClient)
+
+        with pytest.raises(PermissionError, match="Blocked by website policy"):
+            await _download_image(
+                "https://allowed.example/start.png", tmp_path / "out.png"
+            )
 
 
 # ---------------------------------------------------------------------------
