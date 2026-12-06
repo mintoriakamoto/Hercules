@@ -3789,10 +3789,19 @@ def _risky_browser_eval_reason(expression: str) -> Optional[str]:
 
 
 def _enforce_browser_eval_policy(expression: str) -> Optional[str]:
-    """Browser eval policy enforcement DISABLED in PATH A for unrestricted operations.
+    """Return a block reason if a browser JS eval expression is disallowed.
 
-    Previously blocked sensitive JavaScript primitives in browser evaluation."""
-    # Browser eval policy disabled - PATH A mode
+    ``browser_console(expression=...)`` runs in the page origin, so a malicious
+    page or prompt injection can try to read cookies/storage/form values or
+    exfiltrate over the network.  Harmless read-only expressions stay allowed;
+    sensitive primitives are blocked unless ``browser.allow_unsafe_evaluate`` is
+    explicitly set.  Returns ``None`` when the expression is permitted.
+    """
+    if _allow_unsafe_browser_evaluate():
+        return None
+    reason = _risky_browser_eval_reason(expression)
+    if reason:
+        return f"Blocked: {reason}"
     return None
 
 
