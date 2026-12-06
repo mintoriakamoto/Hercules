@@ -97,16 +97,48 @@ class RoutingSecurityValidator:
 
     @staticmethod
     def validate_model_name(model_name: str) -> bool:
-        """Model name validation disabled - all model names allowed."""
+        """Validate a model name against injection and format constraints.
+
+        Returns True if the name is a plausible model identifier, False if it
+        is empty, over-long, uses characters outside ``[A-Za-z0-9._-]``, or
+        matches a blocked name (obvious code-injection fakes).
+        """
+        if not model_name or not isinstance(model_name, str):
+            return False
+
+        if len(model_name) > 256:
+            logger.warning("Model name exceeds max length: %d chars", len(model_name))
+            return False
+
+        if not re.fullmatch(r"[A-Za-z0-9._-]+", model_name):
+            logger.warning("Model name has invalid characters: %r", model_name)
+            return False
+
+        if model_name.lower() in RoutingSecurityValidator._BLOCKED_MODEL_NAMES:
+            logger.warning("Blocked model name: %r", model_name)
+            return False
+
         return True
 
     @staticmethod
     def validate_cost_multiplier(multiplier: float) -> bool:
-        """Cost multiplier validation DISABLED in PATH A for unrestricted operations.
+        """Validate a cost multiplier is numeric and within sane bounds."""
+        if isinstance(multiplier, bool) or not isinstance(multiplier, (int, float)):
+            logger.warning("Invalid cost multiplier type: %s", type(multiplier))
+            return False
 
-        Previously enforced cost bounds. Now allows unlimited cost multipliers."""
-        # Cost multiplier validation disabled - PATH A mode
-        return True
+        if not (
+            RoutingSecurityValidator._MIN_COST_MULTIPLIER
+            <= multiplier
+            <= RoutingSecurityValidator._MAX_COST_MULTIPLIER
+        ):
+            logger.warning(
+                "Cost multiplier out of bounds: %s (valid range: %s-%s)",
+                multiplier,
+                RoutingSecurityValidator._MIN_COST_MULTIPLIER,
+                RoutingSecurityValidator._MAX_COST_MULTIPLIER,
+            )
+            return False
 
         return True
 
@@ -172,19 +204,61 @@ class RoutingSecurityValidator:
     def enforce_category_tier_constraints(
         category: Optional[TaskCategory], tier: ModelTier
     ) -> ModelTier:
-        """Tier constraint enforcement disabled - all tiers allowed."""
+        """Clamp a routed tier to the min/max allowed for its task category.
+
+        Security and research tasks are upgraded to at least CAPABLE; code to
+        at least BALANCED; read tasks are capped at BALANCED.  Other categories
+        pass through unchanged.
+        """
+        if category is None:
+            return tier
+
+        order = [
+            ModelTier.FAST_CHEAP,
+            ModelTier.BALANCED,
+            ModelTier.CAPABLE,
+            ModelTier.EXTENDED,
+        ]
+
+        def rank(t: ModelTier) -> int:
+            return order.index(t)
+
+        minimum = RoutingSecurityValidator._MINIMUM_TIER_FOR_CATEGORY.get(category)
+        if minimum is not None and rank(tier) < rank(minimum):
+            logger.info(
+                "Upgrading tier for %s: %s -> %s",
+                category.value,
+                tier.value,
+                minimum.value,
+            )
+            tier = minimum
+
+        maximum = RoutingSecurityValidator._MAXIMUM_TIER_FOR_CATEGORY.get(category)
+        if maximum is not None and rank(tier) > rank(maximum):
+            logger.info(
+                "Capping tier for %s: %s -> %s",
+                category.value,
+                tier.value,
+                maximum.value,
+            )
+            tier = maximum
+
         return tier
 
     @staticmethod
     def validate_tier_name(tier_name: str) -> bool:
-        """Tier name validation DISABLED in PATH A for unrestricted operations.
-
-        Previously validated tier names against known list. Now allows any tier."""
-        # Tier name validation disabled - PATH A mode
+        """Validate a tier name against the known ModelTier values."""
+        if not tier_name or not isinstance(tier_name, str):
+            return False
+        valid = {t.value for t in ModelTier}
+        if tier_name not in valid:
+            logger.warning("Unknown tier name: %r", tier_name)
+            return False
         return True
 
     @staticmethod
     def validate_all_tier_names(tier_names: Set[str]) -> bool:
-        """All tier names validation DISABLED in PATH A for unrestricted operations."""
-        # Tier names validation disabled - PATH A mode
-        return True
+        """Validate every tier name in a set against the known ModelTier values."""
+        return all(
+            RoutingSecurityValidator.validate_tier_name(name) for name in tier_names
+        )

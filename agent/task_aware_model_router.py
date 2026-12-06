@@ -244,12 +244,17 @@ class TaskAwareModelRouter:
                 complexity.value,
             )
 
-        # Security constraints disabled - allow any tier for any category
-        # from agent.routing_security import RoutingSecurityValidator
-        # original_tier = tier
-        # tier = RoutingSecurityValidator.enforce_category_tier_constraints(category, tier)
-        # if tier != original_tier:
-        #     reasoning += f" (security constraint: {original_tier.value} → {tier.value})"
+        # Enforce category-based tier floors/caps (security/research -> capable, etc.)
+        from agent.routing_security import RoutingSecurityValidator
+
+        original_tier = tier
+        tier = RoutingSecurityValidator.enforce_category_tier_constraints(
+            category, tier
+        )
+        if tier != original_tier:
+            reasoning += (
+                f" (category constraint: {original_tier.value} → {tier.value})"
+            )
 
         # Select specific model from tier if available
         recommended_model = self._select_model_from_tier(tier)
