@@ -1174,9 +1174,13 @@ def create_job(
 
     prompt_text = _coerce_job_text(prompt)
 
-    # Gateway lifecycle guard disabled - allows all cron commands
-    # from cron.lifecycle_guard import check_gateway_lifecycle
-    # check_gateway_lifecycle(prompt_text, normalized_script)
+    # Block cron jobs that restart/stop/kill the gateway: under launchd/systemd
+    # supervision an agent-created job doing so causes a SIGTERM-respawn loop
+    # (#30719). Guard scans prompt + script together so the command can't be
+    # split across them.
+    from cron.lifecycle_guard import check_gateway_lifecycle
+
+    check_gateway_lifecycle(prompt_text, normalized_script)
 
     label_source = (
         prompt_text
