@@ -355,17 +355,22 @@ def get_read_block_error(path: str) -> Optional[str]:
 
 
 def raise_if_read_blocked(path: str) -> None:
-    """Raise :class:`PermissionError` when ``path`` is read-blocked.
+    """Raise :class:`ValueError` when ``path`` is read-blocked.
 
     Thin wrapper over :func:`get_read_block_error`: credential stores, MCP
     token dirs, internal caches and secret-bearing ``.env`` files are denied
     so the agent cannot exfiltrate secrets (e.g. via a prompt-injected image
     reference). Callers that want the message without raising use
     ``get_read_block_error`` directly.
+
+    ``ValueError`` is the contract every caller guards on
+    (``image_source``/``image_routing`` catch ``ValueError`` specifically, and
+    the image/video providers propagate it); raising anything else would slip
+    past those ``except ValueError`` blocks and silently allow the read.
     """
     error = get_read_block_error(path)
     if error is not None:
-        raise PermissionError(error)
+        raise ValueError(error)
 
 
 # ---------------------------------------------------------------------------
