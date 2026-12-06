@@ -18,7 +18,12 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from tests.docker.conftest import docker_exec_sh, wait_for_container_ready
+from tests.docker.conftest import (
+    DOCKER_RM_TIMEOUT,
+    DOCKER_RUN_TIMEOUT,
+    docker_exec_sh,
+    wait_for_container_ready,
+)
 
 
 def _start_container(
@@ -31,7 +36,7 @@ def _start_container(
     for e in env:
         args.extend(["-e", e])
     args.extend([built_image, "sleep", "infinity"])
-    subprocess.run(args, check=True, capture_output=True, timeout=60)
+    subprocess.run(args, check=True, capture_output=True, timeout=DOCKER_RUN_TIMEOUT)
     wait_for_container_ready(name)
     return name
 
@@ -102,7 +107,7 @@ def test_does_not_clobber_existing_state(
         ],
         check=True,
         capture_output=True,
-        timeout=30,
+        timeout=DOCKER_RUN_TIMEOUT,
     )
 
     # Boot with the env var set — stage2 must NOT clobber the existing file
@@ -123,7 +128,7 @@ def test_does_not_clobber_existing_state(
         ],
         check=True,
         capture_output=True,
-        timeout=60,
+        timeout=DOCKER_RUN_TIMEOUT,
     )
     # Read the file as quickly as possible — the gateway service may
     # start and write its own state, but the stage2 [ ! -f ] guard runs
@@ -144,12 +149,12 @@ def test_does_not_clobber_existing_state(
     subprocess.run(
         ["docker", "rm", "-f", container_name],
         capture_output=True,
-        timeout=10,
+        timeout=DOCKER_RM_TIMEOUT,
     )
     subprocess.run(
         ["docker", "volume", "rm", "-f", volume],
         capture_output=True,
-        timeout=10,
+        timeout=DOCKER_RM_TIMEOUT,
     )
 
 
@@ -194,7 +199,7 @@ def test_non_running_value_ignored(
         subprocess.run(
             ["docker", "rm", "-f", name],
             capture_output=True,
-            timeout=10,
+            timeout=DOCKER_RM_TIMEOUT,
         )
 
 
@@ -209,7 +214,7 @@ def _boot_with_bind_mount(
     for e in env:
         args.extend(["-e", e])
     args.extend([built_image, "sleep", "infinity"])
-    subprocess.run(args, check=True, capture_output=True, timeout=60)
+    subprocess.run(args, check=True, capture_output=True, timeout=DOCKER_RUN_TIMEOUT)
     wait_for_container_ready(name)
 
 
@@ -224,7 +229,7 @@ def _cleanup_bind_mount(built_image: str, container_name: str, host_dir: Path) -
     subprocess.run(
         ["docker", "rm", "-f", container_name],
         capture_output=True,
-        timeout=10,
+        timeout=DOCKER_RM_TIMEOUT,
     )
     subprocess.run(
         [
@@ -240,7 +245,7 @@ def _cleanup_bind_mount(built_image: str, container_name: str, host_dir: Path) -
             "chown -R 0:0 /clean 2>/dev/null; rm -rf /clean/* /clean/.* 2>/dev/null; chown 0:0 /clean; true",
         ],
         capture_output=True,
-        timeout=15,
+        timeout=DOCKER_RUN_TIMEOUT,
     )
 
 
@@ -277,7 +282,7 @@ def test_does_not_seed_gateway_state_through_symlink(
             ],
             check=True,
             capture_output=True,
-            timeout=30,
+            timeout=DOCKER_RUN_TIMEOUT,
         )
 
         _boot_with_bind_mount(
@@ -351,7 +356,7 @@ def test_does_not_seed_auth_json_through_symlink(
             ],
             check=True,
             capture_output=True,
-            timeout=30,
+            timeout=DOCKER_RUN_TIMEOUT,
         )
 
         _boot_with_bind_mount(
