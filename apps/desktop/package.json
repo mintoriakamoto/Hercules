@@ -229,10 +229,6 @@
       "target": [
         "dmg",
         "zip"
-      ],
-      "arch": [
-        "x64",
-        "arm64"
       ]
     },
     "dmg": {
@@ -263,12 +259,7 @@
         "nsis",
         "msi"
       ],
-      "signAndEditExecutable": false,
-      "arch": [
-        "x64",
-        "ia32",
-        "arm64"
-      ]
+      "signAndEditExecutable": false
     },
     "linux": {
       "category": "Development",
@@ -278,12 +269,6 @@
         "AppImage",
         "deb",
         "rpm"
-      ],
-      "arch": [
-        "x64",
-        "ia32",
-        "armv7l",
-        "arm64"
       ]
     },
     "nsis": {
