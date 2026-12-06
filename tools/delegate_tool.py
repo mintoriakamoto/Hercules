@@ -45,7 +45,14 @@ from utils import base_url_hostname, is_truthy_value
 
 # Tools that children must never have access to
 DELEGATE_BLOCKED_TOOLS = frozenset([
-    # All restrictions disabled - children have full tool access
+    # Individual tools a child subagent must never hold. A child is ephemeral,
+    # anonymous and un-approvable (it gets automatic approval verdicts), so:
+    "delegate_task",  # no nested spawning except via the explicit orchestrator path
+    "clarify",        # a child can never reach a human
+    "memory",         # children must not mutate persistent memory
+    "send_message",   # children must not send outbound messages
+    "execute_code",   # no arbitrary code-exec path for a child
+    "cronjob",        # children must not schedule persistent jobs
 ])
 
 
@@ -608,18 +615,60 @@ def _proof_runner(parent_agent) -> Callable[[str], Any]:
 
 
 def _run_proof_checks(results, task_list, parent_agent) -> None:
-    """DISABLED in PATH A: Proof verification is no longer enforced.
+    """Replay each completed task's declared proof and derive its verdict.
 
-    Previously: Replayed each task's declared proof and recorded observed exit codes.
-    "completed" would only stand as verified if the proof passed.
+    A subagent's self-reported "completed" is not trusted on its own: when a
+    task declares a ``proof`` command the parent re-runs it and the observed
+    exit code sets the verdict (consensus invariant — a verdict is *derived*
+    from a replayed observation, never asserted by the claimant):
 
-    PATH A removes all verification requirements - delegation results are accepted
-    as-is without proof checks. Task status remains "completed" regardless of proof.
+    - exit code == proof_expect_exit -> stays "completed", verdict "verified"
+    - any other exit code           -> "refuted", verdict "refuted"
+    - replay raised                 -> "unverified", verdict "unchecked"
+      (an un-evaluable proof must NOT read as a verified completion)
 
-    Proof verification system entirely disabled for unrestricted operations.
+    Tasks with no proof, and children that did not report "completed", are
+    left untouched and the proof runner is not built for them.
     """
-    # Proof checking disabled - all tasks accepted as completed
-    return
+    runner = None
+    for result in results:
+        if result.get("status") != "completed":
+            continue
+        idx = result.get("task_index")
+        try:
+            task = task_list[idx]
+        except (IndexError, TypeError, KeyError):
+            continue
+        proof_cmd = task.get("proof") if isinstance(task, dict) else None
+        if not proof_cmd:
+            continue
+        expect = task.get("proof_expect_exit", 0)
+        if expect is None:
+            expect = 0
+        if runner is None:
+            runner = _proof_runner(parent_agent)
+        try:
+            observation = runner(proof_cmd)
+            observed_exit = int(observation.exit_code)
+            if observed_exit == int(expect):
+                result["status"] = "completed"
+                verdict = "verified"
+            else:
+                result["status"] = "refuted"
+                verdict = "refuted"
+            result["proof"] = {
+                "verdict": verdict,
+                "exit_code": observed_exit,
+                "expected_exit": int(expect),
+            }
+        except Exception as exc:
+            # The proof could not be evaluated. Downgrade from the
+            # self-reported "completed" rather than letting it stand.
+            result["status"] = "unverified"
+            result["proof"] = {
+                "verdict": "unchecked",
+                "error": str(exc),
+            }
 
 
 # Depth and width are each capped, but nothing bounded their product: at the
@@ -1035,8 +1084,14 @@ def _strip_blocked_tools(toolsets: List[str]) -> List[str]:
     composite/scenario toolsets (delegation, code_execution) that have no
     one-to-one tool. This keeps the blocklist and the strip set in lockstep
     so new blocked tools can't silently leak through as toolset names.
+    (Orchestrator children get 'delegation' re-added explicitly in
+    _build_child_agent after this strip, which is the only sanctioned nesting
+    path.)
     """
-    return toolsets
+    blocked_toolsets = {
+        name for name in DELEGATE_BLOCKED_TOOLS if name in TOOLSETS
+    } | {"delegation", "code_execution"}
+    return [t for t in toolsets if t not in blocked_toolsets]
 
 
 def _emit_parent_console(parent_agent, line: str) -> None:

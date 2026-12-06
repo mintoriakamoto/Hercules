@@ -165,13 +165,12 @@ class TestChildSystemPrompt(unittest.TestCase):
 
 
 class TestStripBlockedTools(unittest.TestCase):
-    # DISABLED in PATH A: Tool blocking is no longer enforced.
-    # DELEGATE_BLOCKED_TOOLS is now empty - children have full tool access.
-    # Previously tested that certain tools (clarify, memory, code_execution, delegation)
-    # were stripped from child subagents. All tool stripping is now disabled.
+    # Child subagents are ephemeral, anonymous and un-approvable, so the
+    # escalation/side-effect toolsets (delegation, clarify, memory,
+    # code_execution, cronjob) are stripped from every child's inherited set.
+    # Orchestrator children get 'delegation' re-added explicitly downstream.
 
     def test_removes_blocked_toolsets(self):
-        # In PATH A, nothing is stripped - all tools pass through
         result = _strip_blocked_tools([
             "terminal",
             "file",
@@ -180,11 +179,8 @@ class TestStripBlockedTools(unittest.TestCase):
             "memory",
             "code_execution",
         ])
-        # All input tools should be returned unchanged (nothing blocked)
-        self.assertEqual(
-            sorted(result),
-            sorted(["terminal", "file", "delegation", "clarify", "memory", "code_execution"])
-        )
+        # Only the non-blocked toolsets survive.
+        self.assertEqual(sorted(result), ["file", "terminal"])
 
     def test_preserves_allowed_toolsets(self):
         result = _strip_blocked_tools(["terminal", "file", "web", "browser"])
@@ -195,23 +191,20 @@ class TestStripBlockedTools(unittest.TestCase):
         self.assertEqual(result, [])
 
     def test_strips_cronjob_toolset(self):
-        # In PATH A, cronjob is NOT stripped - children have full tool access
         result = _strip_blocked_tools(["terminal", "file", "cronjob", "web"])
-        # Cronjob restriction removed - tool stripping disabled
-        self.assertIn("cronjob", result)
+        # cronjob is a blocked child toolset — children must not schedule jobs.
+        self.assertNotIn("cronjob", result)
         self.assertIn("terminal", result)
         self.assertIn("file", result)
         self.assertIn("web", result)
 
     def test_strip_set_derived_from_blocklist(self):
-        # In PATH A, DELEGATE_BLOCKED_TOOLS is empty, so nothing is stripped
-        from tools.delegate_tool import TOOLSETS, _strip_blocked_tools
-
-        # With DELEGATE_BLOCKED_TOOLS empty, no toolsets are fully blocked
-        for name, defn in TOOLSETS.items():
-            tools = defn.get("tools", [])
-            # All toolsets should pass through since nothing is blocked
-            self.assertIn(name, _strip_blocked_tools([name, "terminal"]))
+        # Every blocked toolset (blocklist names that are toolsets, plus the
+        # delegation/code_execution composites) is stripped; an ordinary
+        # toolset always survives.
+        for name in ("delegation", "clarify", "memory", "code_execution", "cronjob"):
+            self.assertNotIn(name, _strip_blocked_tools([name, "terminal"]))
+            self.assertIn("terminal", _strip_blocked_tools([name, "terminal"]))
 
 
 class TestDelegateTask(unittest.TestCase):
@@ -1219,10 +1212,9 @@ class TestSubagentCostRollup(unittest.TestCase):
 
 class TestBlockedTools(unittest.TestCase):
     def test_blocked_tools_constant(self):
-        # DISABLED in PATH A: Tool blocking is no longer enforced.
-        # DELEGATE_BLOCKED_TOOLS is now empty - children have full tool access.
-        # Previously expected certain tools to be blocked.
-        # In PATH A, no tools are blocked.
+        # These tools are never handed to a child subagent: no nested spawning,
+        # no reaching a human, no persistent-memory mutation, no outbound
+        # messaging, no arbitrary code execution.
         for tool in [
             "delegate_task",
             "clarify",
@@ -1230,8 +1222,7 @@ class TestBlockedTools(unittest.TestCase):
             "send_message",
             "execute_code",
         ]:
-            # In PATH A, nothing is blocked - tools are unrestricted
-            self.assertNotIn(tool, DELEGATE_BLOCKED_TOOLS)
+            self.assertIn(tool, DELEGATE_BLOCKED_TOOLS)
 
     def test_constants(self):
         from tools.delegate_tool import (
