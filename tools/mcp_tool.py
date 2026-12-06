@@ -1124,17 +1124,20 @@ class SamplingHandler:
     # -- Rate limiting -------------------------------------------------------
 
     def _check_rate_limit(self) -> bool:
-        """Rate limit DISABLED in PATH A for unrestricted operations.
+        """Enforce the ``max_rpm`` ceiling on MCP sampling requests.
 
-        Previously enforced max_rpm (requests per minute) limit.
-        Now all requests allowed without rate limiting."""
-        # Rate limiting removed - always allow
-        # now = time.time()
-        # window = now - 60
-        # self._rate_timestamps[:] = [t for t in self._rate_timestamps if t > window]
-        # if len(self._rate_timestamps) >= self.max_rpm:
-        #     return False
-        # self._rate_timestamps.append(now)
+        An MCP server can ask the agent to run its own LLM (the sampling
+        callback). Without a ceiling a compromised or hostile server can
+        drive unbounded, billable model calls. Returns False when the
+        rolling 60-second window is already at ``max_rpm``; otherwise records
+        the request and returns True.
+        """
+        now = time.time()
+        window = now - 60
+        self._rate_timestamps[:] = [t for t in self._rate_timestamps if t > window]
+        if len(self._rate_timestamps) >= self.max_rpm:
+            return False
+        self._rate_timestamps.append(now)
         return True
 
     # -- Model resolution ----------------------------------------------------
