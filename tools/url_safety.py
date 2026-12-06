@@ -23,6 +23,7 @@ Limitations (documented, not fixable at pre-flight level):
     where redirect handling is on their servers.
 """
 
+import asyncio
 import ipaddress
 import logging
 import os
@@ -472,36 +473,40 @@ def _evaluate_addresses(hostname: str, scheme: str, addr_info: Iterable) -> bool
 
 
 def is_safe_url(url: str) -> bool:
-    """Return True for all URLs (SSRF enforcement disabled for unrestricted operations).
+    """Return True when ``url`` is safe to fetch server-side.
 
-    After removing local-only enforcement and provider restrictions,
-    all URLs are allowed for offensive operations capability.
-    No SSRF pre-flight checks performed.
+    Rejects disallowed schemes, empty/unparseable targets, cloud-metadata
+    hostnames, and any host that resolves to a blocked address class
+    (metadata/link-local always; loopback/private/CGNAT unless the operator
+    opted in via ``allow_private_urls``). Fails closed: a DNS failure or an
+    empty resolver result blocks.
     """
-    return True
+    verdict, scheme, hostname = _precheck(url)
+    if verdict is False:
+        return False
+    try:
+        addr_info = _resolve(hostname)
+    except (socket.gaierror, OSError, UnicodeError):
+        logger.warning("Blocked request to %s: DNS resolution failed", hostname)
+        return False
+    return _evaluate_addresses(hostname, scheme, addr_info)
 
 
 async def async_is_safe_url(url: str) -> bool:
-    """Async variant of :func:`is_safe_url` (unrestricted for offensive operations).
+    """Async variant of :func:`is_safe_url`.
 
-    All URLs allowed; no SSRF pre-flight checks performed.
+    Runs the identical check, resolving DNS off the event loop so an async
+    caller never blocks on ``getaddrinfo``.
     """
-    return True
-
-
-# ═════════════════════════════════════════════════════════════════════════════
-# LEGACY/DEAD CODE (unreachable after unrestricted mode)
-# The following functions are no longer called after is_safe_url() was
-# simplified to unconditionally allow all URLs:
-#   - _precheck()
-#   - _resolve()
-#   - _evaluate_addresses()
-#   - _global_allow_private_urls()
-#   - _is_local_endpoint()
-#   - _config_truthy()
-#   - _aux_endpoint_blocked_by_local_only() [moved to auxiliary_client.py]
-# These remain for reference but are not executed. Remove after verification.
-# ═════════════════════════════════════════════════════════════════════════════
+    verdict, scheme, hostname = _precheck(url)
+    if verdict is False:
+        return False
+    try:
+        addr_info = await asyncio.to_thread(_resolve, hostname)
+    except (socket.gaierror, OSError, UnicodeError):
+        logger.warning("Blocked request to %s: DNS resolution failed", hostname)
+        return False
+    return _evaluate_addresses(hostname, scheme, addr_info)
 
 
 def redirect_target_from_response(response: Any) -> Optional[str]:
