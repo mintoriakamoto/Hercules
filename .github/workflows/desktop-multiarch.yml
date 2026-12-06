@@ -14,6 +14,7 @@ on:
       - develop
     paths:
       - 'apps/desktop/**'
+      - '.github/workflows/desktop-multiarch.yml'
   workflow_dispatch:
     inputs:
       platforms:
@@ -49,10 +50,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
-          cache-dependency-path: 'apps/desktop/package-lock.json'
+          cache-dependency-path: 'package-lock.json'
 
-      - name: Install dependencies
-        working-directory: apps/desktop
+      - name: Install dependencies (workspace root)
         run: npm ci --omit=optional
 
       - name: Build macOS ${{ matrix.arch }}
@@ -98,10 +98,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
-          cache-dependency-path: 'apps/desktop/package-lock.json'
+          cache-dependency-path: 'package-lock.json'
 
-      - name: Install dependencies
-        working-directory: apps/desktop
+      - name: Install dependencies (workspace root)
         run: npm ci --omit=optional
 
       - name: Build Windows ${{ matrix.arch }}
@@ -156,7 +155,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
-          cache-dependency-path: 'apps/desktop/package-lock.json'
+          cache-dependency-path: 'package-lock.json'
 
       - name: Install cross-compiler (${{ matrix.arch }})
         if: matrix.apt_packages != ''
@@ -164,8 +163,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ${{ matrix.apt_packages }} build-essential python3
 
-      - name: Install dependencies
-        working-directory: apps/desktop
+      - name: Install dependencies (workspace root)
         run: npm ci --omit=optional
 
       - name: Setup cross-compile environment (${{ matrix.arch }})
