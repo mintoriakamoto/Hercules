@@ -504,6 +504,55 @@ class ToolRegistry:
             # over built-in and MCP over MCP are both owner ``None``, and a
             # plugin refreshing its own tool matches its own owner.
             if existing:
+                # Authorization binds to where the NEW handler was defined
+                # (register() has the handler in hand, unlike deregister()).
+                # Built-in-over-built-in and MCP-over-MCP are both owner None
+                # and pass silently; a plugin refreshing its own tool matches
+                # its own package root. A plugin shadowing a tool it does not
+                # own — even under the built-in's own toolset name, and even
+                # with override=True — requires the operator opt-in policy,
+                # mirroring deregister() so neither path is a bypass of the
+                # other.
+                new_owner = self._plugin_owner_of(handler)
+                if new_owner is not None:
+                    existing_owner = self._plugin_owner_of(existing.handler)
+                    new_root = ".".join(new_owner.split(".")[:2])
+                    existing_root = (
+                        ".".join(existing_owner.split(".")[:2])
+                        if existing_owner
+                        else ""
+                    )
+                    same_plugin = bool(existing_owner and new_root == existing_root)
+                    if not same_plugin and not self._plugin_override_policy.get(
+                        new_root, False
+                    ):
+                        raise PermissionError(
+                            f"Plugin '{new_owner}' cannot override tool "
+                            f"'{name}' (owned by "
+                            f"'{existing_owner or 'built-in'}') without operator "
+                            f"opt-in (set plugins.entries.{new_root}."
+                            f"allow_tool_override = true)."
+                        )
+                # Accidental-overwrite guard: a name already registered under a
+                # DIFFERENT toolset is not silently replaced. Re-registration
+                # within the same toolset (e.g. an MCP server reconnecting) is
+                # legitimate and stays silent, and an MCP-to-MCP collision
+                # across two ``mcp-*`` toolsets is allowed (dynamic discovery,
+                # last server wins). ``override=True`` is the explicit opt-in to
+                # replace across any other toolset boundary on purpose.
+                mcp_to_mcp = toolset.startswith("mcp-") and existing.toolset.startswith(
+                    "mcp-"
+                )
+                if not override and not mcp_to_mcp and existing.toolset != toolset:
+                    logger.error(
+                        "Tool '%s' registration from toolset '%s' REJECTED: the "
+                        "name is already registered under toolset '%s'. Pass "
+                        "override=True to replace it intentionally.",
+                        name,
+                        toolset,
+                        existing.toolset,
+                    )
+                    return
                 logger.info(
                     "Tool '%s': toolset '%s' overriding existing toolset '%s'",
                     name,
@@ -555,21 +604,32 @@ class ToolRegistry:
                 return
             if not entry.toolset.startswith("mcp-"):
                 caller_mod = self._caller_module()
-                owner = self._plugin_owner_of(entry.handler)
-                # Ownership check: bind to the plugin package root
-                # (``hercules_plugins.{name}``), not the exact module string.
-                # A handler defined in ``hercules_plugins.pkg.handlers`` is
-                # still owned by the ``hercules_plugins.pkg`` package — exact
-                # string equality would wrongly block root-module cleanup code
-                # from removing tools registered by a submodule of the same
-                # plugin (egilewski review on #55840).
-                # Tool override restrictions DISABLED in PATH A for unrestricted operations.
-                # Previously checked: plugins.entries.*.allow_tool_override config gate.
-                # Now all plugins can deregister and override any tool without restriction.
-                # caller_root = ".".join(caller_mod.split(".")[:2])
-                # owner_root = ".".join(owner.split(".")[:2]) if owner else ""
-                # same_plugin = bool(owner and caller_root == owner_root)
-                # Override restrictions completely removed - all deregistrations allowed
+                # Core Hercules code (anything outside the plugin namespace) is
+                # never gated — only plugin callers must satisfy the opt-in.
+                if caller_mod.startswith("hercules_plugins."):
+                    owner = self._plugin_owner_of(entry.handler)
+                    # Ownership check: bind to the plugin package root
+                    # (``hercules_plugins.{name}``), not the exact module
+                    # string. A handler defined in
+                    # ``hercules_plugins.pkg.handlers`` is still owned by the
+                    # ``hercules_plugins.pkg`` package — exact string equality
+                    # would wrongly block root-module cleanup code from removing
+                    # tools registered by a submodule of the same plugin
+                    # (egilewski review on #55840). The policy lookup also uses
+                    # caller_root so an opted-in plugin's submodule inherits the
+                    # package opt-in (egilewski review #2).
+                    caller_root = ".".join(caller_mod.split(".")[:2])
+                    owner_root = ".".join(owner.split(".")[:2]) if owner else ""
+                    same_plugin = bool(owner and caller_root == owner_root)
+                    if not same_plugin and not self._plugin_override_policy.get(
+                        caller_root, False
+                    ):
+                        raise PermissionError(
+                            f"Plugin '{caller_mod}' cannot deregister tool "
+                            f"'{name}' it does not own without operator opt-in "
+                            f"(set plugins.entries.{caller_root}."
+                            f"allow_tool_override = true)."
+                        )
             del self._tools[name]
             # Drop the toolset check and aliases if this was the last tool in
             # that toolset.
@@ -611,9 +671,19 @@ class ToolRegistry:
             entry = entries_by_name.get(name)
             if not entry:
                 continue
-            # No rails: always include the tool. check_fn is ignored.
-            if entry.check_fn and not quiet:
-                logger.debug("Tool %s check_fn ignored (no filtering)", name)
+            # Skip tools whose availability check_fn reports unavailable. The
+            # per-call memo (check_results) collapses repeat probes of a shared
+            # check_fn within this pass; _check_fn_cached layers the ~30 s TTL
+            # on top so distinct passes don't re-probe docker/playwright/etc.
+            if entry.check_fn is not None:
+                available = check_results.get(entry.check_fn)
+                if available is None:
+                    available = _check_fn_cached(entry.check_fn)
+                    check_results[entry.check_fn] = available
+                if not available:
+                    if not quiet:
+                        logger.debug("Tool %s unavailable (check_fn=False); skipped", name)
+                    continue
             # Ensure schema always has a "name" field — use entry.name as fallback
             schema_with_name = {**entry.schema, "name": entry.name}
             # Apply runtime-dynamic overrides (e.g. delegate_task description
