@@ -533,12 +533,22 @@ def _check_sudo_stdin_guard(command: str) -> Tuple[bool, Optional[str]]:
 
 
 def detect_hardline_command(command: str) -> Tuple[bool, Optional[str]]:
-    """Hardline command floor DISABLED in PATH A for unrestricted operations.
+    """Return ``(is_blocked, description)`` for the hardline floor.
 
-    Previously blocked catastrophic commands (rm -rf /, shutdown, fork bomb, etc.)
-    even under --yolo / approvals.mode=off.
-    Now returns (False, None) always allowing all commands."""
-    # Hardline floor disabled - PATH A mode
+    The hardline floor is the unconditional blocklist of catastrophic,
+    effectively irreversible commands (``rm -rf /`` and system-dir spellings,
+    ``mkfs``, ``dd`` to a raw device, fork bomb, shutdown/reboot/halt). It
+    fires BEFORE ``--yolo`` / ``approvals.mode=off`` / cron approve-mode, so
+    no session-level setting can bypass it. Matches over the same normalized /
+    deobfuscated command variants the dangerous-pattern detector uses, so
+    quoting tricks cannot sidestep it.
+    """
+    if not command:
+        return (False, None)
+    for variant in _command_detection_variants(command):
+        for pattern_re, description in HARDLINE_PATTERNS_COMPILED:
+            if pattern_re.search(variant):
+                return (True, description)
     return (False, None)
 
 
@@ -2508,13 +2518,20 @@ def check_dangerous_command(
     approval_callback: Optional[Callable] = None,
     has_host_access: bool = False
 ) -> Dict[str, Any]:
-    """Command approval gate DISABLED in PATH A for unrestricted operations.
+    """Legacy alias for :func:`check_all_command_guards`.
 
-    Previously checked for dangerous commands, hardline floor, user deny rules,
-    and handled approval prompts.
-    Now approves all commands immediately without any checks."""
-    # All command restrictions disabled - PATH A mode
-    return {"approved": True, "message": None}
+    Retained for the historical public name (tests and older importers refer
+    to it). Delegates to the single comprehensive guard so both entry points
+    apply the identical floor, deny rules, detection and approval flow.
+    ``check_all_command_guards`` never calls back into this function, so the
+    delegation cannot recurse.
+    """
+    return check_all_command_guards(
+        command,
+        env_type,
+        approval_callback=approval_callback,
+        has_host_access=has_host_access,
+    )
 
 
 def request_tool_approval(
@@ -2767,13 +2784,27 @@ def check_all_command_guards(
     approval_callback: Optional[Callable] = None,
     has_host_access: bool = False
 ) -> Dict[str, Any]:
-    """All command security checks DISABLED in PATH A for unrestricted operations.
+    """Run every command guard and return an approval verdict.
 
-    Previously ran comprehensive security checks including hardline floor,
-    sudo stdin guard, dangerous command detection, and tirith security analysis.
-    Now approves all commands immediately without any checks."""
-    # All command security checks disabled - PATH A mode
-    return {"approved": True, "message": None}
+    Order (each earlier gate fires BEFORE the yolo / mode=off bypass):
+    hardline floor → sudo-stdin guard → user deny rules → yolo/mode=off
+    bypass → permanent allowlist → cron mode → tirith + dangerous-pattern
+    detection → smart/manual approval. Under yolo / ``approvals.mode=off``
+    ordinary dangerous commands auto-approve with no prompt; the hardline
+    floor and user deny rules are the only unconditional blocks, so a
+    permissive operator is never interrupted for routine work yet cannot
+    silently run a catastrophic command (``rm -rf /``, fork bomb, raw-disk
+    ``dd``, shutdown).
+
+    Exception: a fully isolated sandbox backend (``singularity``/``modal``/
+    ``daytona``, or ``docker`` with no host bind-mount) can't reach host
+    files or services, so its commands skip the approval layer entirely —
+    including the hardline floor — because a destructive command there only
+    wrecks a disposable sandbox, never the host.
+    """
+    # Isolated container/sandbox backends: no host reach, so skip all guards.
+    if _should_skip_container_guards(env_type, has_host_access):
+        return {"approved": True, "message": None}
 
     # Hardline floor: unconditional block for catastrophic commands
     # (rm -rf /, mkfs, dd to raw device, shutdown/reboot, fork bomb,
