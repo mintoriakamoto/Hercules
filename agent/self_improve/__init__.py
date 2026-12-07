@@ -1,0 +1,57 @@
+"""Proof-gated self-improvement for Hercules.
+
+The loop Hercules asks for — propose, implement, verify, evolve — only earns the
+word "improvement" when an *independent* re-run says so. This package is the
+spine: it wires :mod:`agent.consensus.proofs` (claims that commit to a
+replayable proof, verified by someone other than the claimant) around a proposed
+change, fences the safety rails the loop may never edit, and logs every attempt
+by its derived verdict rather than any asserted ratio.
+
+It is new infrastructure on the intact consensus primitives; it does not
+re-enable the disabled delegation proof-checks, and :mod:`agent.self_improve.policy`
+refuses any proposal that would touch the approval gate, the gateway lock, the
+consensus layer, or this package itself.
+"""
+
+from __future__ import annotations
+
+from agent.self_improve.gate import ProofGate, outcome_of
+from agent.self_improve.harness import Implementer, Publisher, run_improvement
+from agent.self_improve.ledger import FitnessLedger
+from agent.self_improve.policy import (
+    PROTECTED_PATHS,
+    RailViolation,
+    assert_allowed,
+    forbidden_intent,
+    is_protected,
+    screen,
+)
+from agent.self_improve.targets import (
+    REFUSED,
+    REFUTED,
+    UNPROVEN,
+    VERIFIED,
+    AttemptOutcome,
+    Improvement,
+)
+
+__all__ = [
+    "Improvement",
+    "AttemptOutcome",
+    "VERIFIED",
+    "REFUTED",
+    "UNPROVEN",
+    "REFUSED",
+    "ProofGate",
+    "outcome_of",
+    "FitnessLedger",
+    "run_improvement",
+    "Implementer",
+    "Publisher",
+    "screen",
+    "assert_allowed",
+    "is_protected",
+    "forbidden_intent",
+    "PROTECTED_PATHS",
+    "RailViolation",
+]
