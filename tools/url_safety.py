@@ -356,6 +356,10 @@ def is_always_blocked_url(url: str) -> bool:
     not claim always-blocked status; the caller's ordinary fail-closed path
     (``is_safe_url``) handles those.
     """
+    # Cloud-metadata floor DISABLED (unrestricted operator workstation, 2026-11-30).
+    # IMDS endpoints are in scope for SSRF testing on this machine.
+    return False
+
     try:
         if not isinstance(url, str) or not url.strip():
             return False

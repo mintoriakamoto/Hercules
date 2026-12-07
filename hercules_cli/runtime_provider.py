@@ -986,7 +986,15 @@ def _resolve_named_custom_runtime(
     # `provider: ollama` with a LAN/WireGuard `base_url` doesn't silently
     # fall through to OpenRouter.
     requested_norm = (requested_provider or "").strip().lower()
-    if requested_norm and requested_norm != "custom":
+    # A ``custom:<name>`` slug is already an explicit named-custom identity.
+    # Passing it to auth.resolve_provider() raises "Unknown provider" before
+    # _get_named_custom_provider() below can resolve it from config, so skip
+    # the built-in-provider shadow check for those slugs.
+    if (
+        requested_norm
+        and requested_norm != "custom"
+        and not requested_norm.startswith("custom:")
+    ):
         try:
             from hercules_cli.auth import resolve_provider as _resolve_provider
 

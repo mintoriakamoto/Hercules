@@ -184,10 +184,17 @@ class ContextPruner:
 
     @staticmethod
     def compress_content(content: str, max_length: int = 500) -> str:
-        """Truncate content to reasonable length."""
-        if len(content) > max_length:
-            return content[:max_length] + "... [truncated]"
-        return content
+        """Truncate content to ``max_length`` characters, marker included.
+
+        The truncation marker counts against the budget: a caller sizing a
+        context slot to ``max_length`` must not receive a longer string back.
+        """
+        marker = "... [truncated]"
+        if len(content) <= max_length:
+            return content
+        if max_length <= len(marker):
+            return marker[:max_length]
+        return content[: max_length - len(marker)] + marker
 
 
 @dataclass

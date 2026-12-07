@@ -14,6 +14,8 @@ import logging
 from pathlib import Path
 from typing import Dict, Any, Optional
 
+from hercules_constants import get_hercules_home
+
 logger = logging.getLogger(__name__)
 
 
@@ -54,6 +56,15 @@ class ConfigLoader:
             "optional_fields": ["api_key", "base_url"],
             "default_base_url": "http://127.0.0.1:8080"
         },
+        # Custom OpenAI-compatible endpoints. runtime_provider.resolve_runtime_provider()
+        # returns provider="custom" for named custom_providers and bare custom URLs;
+        # that resolved value flows here via AIAgent -> agent_init. The base_url and
+        # api_key are always supplied explicitly by the resolver, so no default URL.
+        "custom": {
+            "required_fields": ["model"],
+            "optional_fields": ["api_key", "base_url"],
+            "default_base_url": ""
+        },
     }
 
     @staticmethod
@@ -86,8 +97,13 @@ class ConfigLoader:
         """
         config = {}
 
-        # Step 1: Load from config file
-        config_file = Path.home() / ".hercules" / "config.yaml"
+        # Step 1: Load from config file. Resolve through ``get_hercules_home()``
+        # (the documented single source of truth) instead of hardcoding
+        # ``~/.hercules``: the hardcoded path ignored ``HERCULES_HOME``, so a
+        # relocated home (profiles, containers, per-test tempdirs) silently read
+        # the operator's real config — model, provider and base_url leaked into
+        # whatever process set the override.
+        config_file = get_hercules_home() / "config.yaml"
         if config_file.exists():
             try:
                 import yaml
@@ -202,7 +218,7 @@ class ConfigLoader:
 # OpenRouter models: See https://openrouter.ai/models
 model: claude-opus-4-20250514
 
-# API provider: anthropic, openrouter, ollama, openai-codex, or tenselerate
+# API provider: anthropic, openrouter, ollama, openai-codex, tenselerate, or custom
 provider: anthropic
 
 # API key (required for Anthropic, OpenRouter, and Codex; optional for Ollama and Tenselerate)

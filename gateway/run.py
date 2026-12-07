@@ -3769,7 +3769,7 @@ class GatewayRunner(
                 chat_id=str(source.chat_id),
                 user_id=str(source.user_id),
             )
-        except (ValueError):
+        except (AttributeError, ValueError):
             logger.debug("Failed to read Telegram topic mode state", exc_info=True)
             return False
         # Only honor a real True from the SessionDB. Any other value
@@ -4225,10 +4225,16 @@ class GatewayRunner(
                 return
             current_model = row.get("model")
             raw_config = row.get("model_config")
-            try:
-                config = json.loads(raw_config) if raw_config else {}
-            except (ValueError):
-                config = {}
+            if isinstance(raw_config, dict):
+                # Some stores hand back the already-decoded mapping. Passing it
+                # to json.loads raised TypeError, which was not caught, and the
+                # failure aborted the turn that had just completed.
+                config = raw_config
+            else:
+                try:
+                    config = json.loads(raw_config) if raw_config else {}
+                except (TypeError, ValueError):
+                    config = {}
             if not isinstance(config, dict):
                 config = {}
             gateway_runtime = dict(config.get("gateway_runtime") or {})
@@ -17178,6 +17184,18 @@ class GatewayRunner(
             )
             return
         if not persisted:
+            return
+        if not isinstance(persisted, dict):
+            # The store is disk-backed; a corrupt or legacy entry that is not a
+            # mapping must not become a session override. Trusting it here put a
+            # non-string provider into the runtime, which surfaced much later as
+            # "Unknown provider '<object repr>'" from normalize_provider — and
+            # every later turn for that session failed with it.
+            logger.debug(
+                "Ignoring non-mapping persisted model override for session=%s: %r",
+                session_key,
+                type(persisted).__name__,
+            )
             return
         override: Dict[str, Any] = {
             "model": persisted.get("model"),

@@ -89,6 +89,15 @@ def agent():
         a = AIAgent(
             api_key="test-key-1234567890",
             base_url="https://openrouter.ai/api/v1",
+            # Explicit model: without it the loader falls back to whatever
+            # config.yaml resolves for the active HERCULES_HOME, so the suite
+            # silently depended on the operator's real config (and issued live
+            # HTTP calls against their endpoint when it did).
+            model="test/model",
+            # Explicit provider: ``provider`` otherwise defaults to anthropic,
+            # which selects the anthropic_messages transport and ignores the
+            # injected ``a.client`` mock below (live HTTP instead of the stub).
+            provider="openrouter",
             quiet_mode=True,
             skip_context_files=True,
             skip_memory=True,

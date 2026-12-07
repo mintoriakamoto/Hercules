@@ -847,6 +847,8 @@ _PROVIDER_ALIASES = {
     "z-ai": "zai",
     "z.ai": "zai",
     "zhipu": "zai",
+    "api.a6api.vip": "custom",
+    "custom:a6api": "custom",
     "github": "copilot",
     "github-copilot": "copilot",
     "github-models": "copilot",
