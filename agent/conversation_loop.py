@@ -501,7 +501,7 @@ def run_conversation(
                 moa_config = _decoded_moa_config
                 if persist_user_message is None:
                     persist_user_message = _decoded_message
-        except (ImportError, ModuleNotFoundError):
+        except Exception:
             pass
 
     # ── Per-turn setup (the prologue) ──
@@ -512,6 +512,11 @@ def run_conversation(
     # ``build_turn_context``.  It mutates ``agent`` exactly as the inline code
     # did and returns the locals the loop below reads back.  See
     # ``agent/turn_context.py``.
+    # The user's own words for this turn, captured before build_turn_context
+    # applies any prompt transforms; local routing judges these.
+    _routing_text = (
+        persist_user_message if persist_user_message is not None else user_message
+    )
     _ctx = build_turn_context(
         agent,
         user_message,
@@ -540,6 +545,15 @@ def run_conversation(
     _should_review_memory = _ctx.should_review_memory
     _plugin_user_context = _ctx.plugin_user_context
     _ext_prefetch_cache = _ctx.ext_prefetch_cache
+
+    # ── Turn-level local routing (opt-in: agent.local_routing) ──
+    # Runs after build_turn_context restored the primary runtime, and judges
+    # the user's own words (before any prompt transforms).  Simple turns move
+    # to the configured local model for this turn only; see
+    # agent/local_turn_routing.py.  Never raises.
+    from agent.local_turn_routing import apply_turn_route
+
+    apply_turn_route(agent, _routing_text, messages, active_system_prompt)
 
     # Main conversation loop counters (pure locals consumed by the loop below).
     api_call_count = 0
@@ -945,7 +959,7 @@ def run_conversation(
                                 ),
                             },
                         }
-                    except (IndexError, KeyError):
+                    except Exception:
                         tc["function"]["arguments"] = _repair_tool_call_arguments(
                             tc["function"]["arguments"],
                             tc["function"].get("name", "?"),
@@ -994,7 +1008,7 @@ def run_conversation(
             agent._api_call_count = api_call_count
             try:
                 agent.iteration_budget.refund()
-            except (AttributeError, ValueError):
+            except Exception:
                 pass
             break
 
@@ -1247,7 +1261,7 @@ def run_conversation(
                     api_kwargs = _llm_request_mw.payload
                     _original_api_kwargs = _llm_request_mw.original_payload
                     _llm_middleware_trace = _llm_request_mw.trace
-                except (ImportError, ModuleNotFoundError):
+                except Exception:
                     _original_api_kwargs = dict(api_kwargs)
                     _llm_middleware_trace = []
 
@@ -1308,7 +1322,7 @@ def run_conversation(
                             middleware_trace=list(_llm_middleware_trace),
                             request=_request_payload,
                         )
-                except (ImportError, IndexError, KeyError, ModuleNotFoundError, OSError):
+                except Exception:
                     pass
 
                 if env_var_enabled("HERCULES_DUMP_REQUESTS"):
@@ -2748,7 +2762,7 @@ def run_conversation(
                         or getattr(api_error, "message", None)
                         or str(api_error)
                     )
-                except (AttributeError, ValueError):
+                except Exception:
                     pass
                 _err_status = getattr(api_error, "status_code", None)
                 _IMAGE_REJECTION_PHRASES = (
@@ -2954,7 +2968,7 @@ def run_conversation(
                         agent._oauth_1m_beta_disabled = True
                         try:
                             agent._anthropic_client.close()
-                        except (AttributeError, ValueError):
+                        except Exception:
                             pass
                         agent._rebuild_anthropic_client()
                         agent._vprint(
@@ -4817,7 +4831,7 @@ def run_conversation(
                 if first_line and getattr(agent, "_delegate_depth", 0) > 0:
                     try:
                         agent.tool_progress_callback("_thinking", first_line)
-                    except (AttributeError, ValueError):
+                    except Exception:
                         pass
                 elif _think_text:
                     try:
@@ -5253,7 +5267,7 @@ def run_conversation(
                 if agent.stream_delta_callback:
                     try:
                         agent.stream_delta_callback(None)
-                    except (AttributeError, ValueError):
+                    except Exception:
                         pass
 
                 agent._execute_tool_calls(
@@ -5279,7 +5293,7 @@ def run_conversation(
                             try:
                                 agent.stream_delta_callback(final_response)
                                 agent.stream_delta_callback(None)
-                            except (AttributeError, ValueError):
+                            except Exception:
                                 pass
                     break
 
@@ -5778,7 +5792,7 @@ def run_conversation(
                         )
                     else:
                         _verify_nudge = None
-                except (AttributeError, ImportError, ModuleNotFoundError):
+                except Exception:
                     logger.debug("verification stop-loop check failed", exc_info=True)
                     _verify_nudge = None
 
@@ -5861,7 +5875,7 @@ def run_conversation(
                             final_response=final_response,
                             changed_paths=_edited,
                         )
-                except (AttributeError, ImportError, ModuleNotFoundError, ValueError):
+                except Exception:
                     logger.debug("pre_verify hook check failed", exc_info=True)
                     _verify_nudge2 = None
 

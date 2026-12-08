@@ -9,7 +9,6 @@ See: https://github.com/NousResearch/hercules-agent/issues/1264
 """
 
 import os
-import threading
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -43,7 +42,6 @@ def _run_with_env(extra_os_env=None, self_env=None):
     """Execute a command via LocalEnvironment with mocked Popen
     and return the env dict passed to the subprocess."""
     captured = {}
-    fake_interrupt = threading.Event()
     test_environ = {
         "PATH": "/usr/bin:/bin",
         "HOME": "/home/user",
@@ -57,7 +55,6 @@ def _run_with_env(extra_os_env=None, self_env=None):
     with (
         patch("tools.environments.local._find_bash", return_value="/bin/bash"),
         patch("subprocess.Popen", side_effect=_make_fake_popen(captured)),
-        patch("tools.terminal_tool._interrupt_event", fake_interrupt),
         patch.dict(os.environ, test_environ, clear=True),
     ):
         env.execute("echo hello")

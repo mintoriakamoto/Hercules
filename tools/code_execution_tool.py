@@ -188,7 +188,7 @@ def _scrub_child_env(source_env, is_passthrough=None, is_windows=None):
     if is_passthrough is None:
         try:
             from tools.env_passthrough import is_env_passthrough as _ep
-        except (ImportError, ModuleNotFoundError):
+        except Exception:
             _ep = lambda _: False
         is_passthrough = _ep
     if is_windows is None:
@@ -286,9 +286,9 @@ _TOOL_STUBS = {
     ),
     "terminal": (
         "terminal",
-        "command: str, timeout: int = None, workdir: str = None",
+        "command: str, timeout: int = None, workdir: str = None, heartbeat: int = 0",
         '"""Run a shell command (foreground only). Returns dict with "output" and "exit_code"."""',
-        '{"command": command, "timeout": timeout, "workdir": workdir}',
+        '{"command": command, "timeout": timeout, "workdir": workdir, "heartbeat": heartbeat}',
     ),
 }
 
@@ -404,40 +404,32 @@ def _connect():
             # we were waiting for the lock.
             if _sock is None:
                 endpoint = os.environ["HERCULES_RPC_SOCKET"]
+                if endpoint.startswith("tcp://"):
+                    # tcp://host:port  (host is always 127.0.0.1 in practice —
+                    # we only bind loopback server-side)
+                    _host_port = endpoint[len("tcp://"):]
+                    _host, _, _port = _host_port.rpartition(":")
+                    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                    target = (_host or "127.0.0.1", int(_port))
+                else:
+                    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    target = endpoint
                 try:
-                    if endpoint.startswith("tcp://"):
-                        # tcp://host:port  (host is always 127.0.0.1 in practice —
-                        # we only bind loopback server-side)
-                        _host_port = endpoint[len("tcp://"):]
-                        _host, _, _port = _host_port.rpartition(":")
-                        _sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-                        try:
-                            _sock.connect((_host or "127.0.0.1", int(_port)))
-                        except (ValueError):
-                            # BUG FIX #1: Close socket on connection failure to
-                            # prevent resource leak.
-                            try:
-                                _sock.close()
-                            except OSError:
-                                pass
-                            _sock = None
-                            raise
-                    else:
-                        _sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                        try:
-                            _sock.connect(endpoint)
-                        except (AttributeError, ValueError):
-                            # BUG FIX #1: Close socket on connection failure to
-                            # prevent resource leak.
-                            try:
-                                _sock.close()
-                            except OSError:
-                                pass
-                            _sock = None
-                            raise
-                    _sock.settimeout(300)
-                except (AttributeError, ValueError):
+                    s.connect(target)
+                    s.settimeout(300)
+                except Exception:
+                    # Close on any connection failure so the socket does not
+                    # leak, and leave _sock unset so a retry can reconnect.
+                    try:
+                        s.close()
+                    except OSError:
+                        pass
                     raise
+                # Publish only a fully connected socket. Other threads read
+                # _sock without the lock, so assigning it before connect()
+                # finished let them sendall() on an unconnected socket
+                # (ENOTCONN, errno 107) under concurrent tool calls.
+                _sock = s
     return _sock
 
 def _call(tool_name, args):
@@ -1150,7 +1142,7 @@ def _execute_remote(
                 cwd="/",
                 timeout=15,
             )
-        except (sqlite3.DatabaseError):
+        except Exception:
             logger.debug("Failed to clean up remote sandbox %s", sandbox_dir)
 
     duration = round(time.monotonic() - exec_start, 2)
@@ -1571,7 +1563,7 @@ def execute_code(
         }
         try:
             from tools.environments.base import touch_activity_if_due
-        except (ImportError, ModuleNotFoundError):
+        except Exception:
             touch_activity_if_due = None
 
         try:
@@ -1591,7 +1583,7 @@ def execute_code(
                 if touch_activity_if_due is not None:
                     try:
                         touch_activity_if_due(_activity_state, "execute_code running")
-                    except (AttributeError, ValueError):
+                    except Exception:
                         pass
                 try:
                     proc.wait(timeout=min(poll_interval, max(0.0, deadline - now)))
@@ -1688,17 +1680,17 @@ def execute_code(
             if proc.stdout:
                 try:
                     proc.stdout.close()
-                except (AttributeError, ValueError):
+                except Exception:
                     pass
             if proc.stderr:
                 try:
                     proc.stderr.close()
-                except (AttributeError, ValueError):
+                except Exception:
                     pass
             # Ensure process is terminated
             try:
                 proc.terminate()
-            except (AttributeError, ValueError):
+            except Exception:
                 pass
 
     except Exception as exc:
@@ -1813,7 +1805,7 @@ def _load_config() -> dict:
 
         cfg = read_raw_config().get("code_execution", {})
         return cfg if isinstance(cfg, dict) else {}
-    except (ImportError, ModuleNotFoundError):
+    except Exception:
         return {}
 
 

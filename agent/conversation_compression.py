@@ -5,11 +5,10 @@ This name is kept for backward compatibility. It is an alias of
 private helpers stay importable and ``mock.patch("agent.conversation_compression.X")``
 patches the code that actually runs.
 
-The previous re-export form (``from agent.compression.conversation import *``)
-could not satisfy both of those: ``import *`` honours that module's ``__all__``
-and therefore dropped private names such as ``_CompressionLockLeaseRefresher``,
-and even when a name was re-exported explicitly, patching the alias left the
-real implementation module untouched. Aliasing the module object fixes both.
+The old import path is an alias of the new module, not a copy of its public
+names: private helpers such as ``_CompressionLockLeaseRefresher`` stay
+importable here, and ``patch("agent.conversation_compression.X")`` patches the
+object the compression code actually uses.
 """
 
 import sys

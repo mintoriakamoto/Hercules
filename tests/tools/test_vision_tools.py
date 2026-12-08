@@ -597,8 +597,9 @@ class TestVisionSafetyGuards:
             def raise_for_status(self):
                 return None
 
-        # PATH A disables website access checks, so this test's premise is invalid.
-        pytest.skip("PATH A: website access checks are disabled")
+        # Website access checks are off on main (PATH A), so this test's
+        # premise no longer holds. Report it as skipped instead of passing.
+        pytest.skip("website access checks are disabled on main")
 
 
 # ---------------------------------------------------------------------------
