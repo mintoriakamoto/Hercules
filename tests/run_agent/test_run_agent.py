@@ -2985,8 +2985,10 @@ class TestConcurrentToolExecution:
         """Concurrent path should save oversized results to file."""
         monkeypatch.setenv("HERCULES_HOME", str(tmp_path / ".hercules"))
         (tmp_path / ".hercules").mkdir()
-        tc1 = _mock_tool_call(name="web_search", arguments="{}", call_id="c1")
-        tc2 = _mock_tool_call(name="web_search", arguments="{}", call_id="c2")
+        # Distinct arguments: identical calls in one batch are collapsed by
+        # the tool executor's in-batch dedup ("[duplicate skipped; continue]").
+        tc1 = _mock_tool_call(name="web_search", arguments='{"query": "a"}', call_id="c1")
+        tc2 = _mock_tool_call(name="web_search", arguments='{"query": "b"}', call_id="c2")
         mock_msg = _mock_assistant_msg(content="", tool_calls=[tc1, tc2])
         messages = []
         big_result = "x" * 150_000
