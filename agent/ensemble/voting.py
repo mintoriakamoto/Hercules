@@ -13,6 +13,7 @@ Timeout: 5s max, use majority if slowest times out.
 
 import asyncio
 import hashlib
+import inspect
 import logging
 import time
 from dataclasses import dataclass, field
@@ -170,28 +171,46 @@ class EnsembleVotingEngine:
         call,
         timeout_ms: int
     ) -> Tuple[Any, float, float]:
-        """Call model with timeout and return response, confidence, execution time."""
+        """Call model with timeout and return response, confidence, execution time.
+
+        ``call`` is the async callable from ``model_calls`` (the documented
+        contract); an already-created coroutine/awaitable is accepted too.
+        The model may return ``(response, confidence, exec_time_ms)``,
+        ``(response, confidence)``, a dict with ``response``/``confidence``
+        keys, or a bare response.
+
+        A model that times out raises ``asyncio.TimeoutError`` so the caller
+        records it as a failed vote instead of a successful ``None`` vote.
+        """
         start_time = time.time()
-        try:
-            result = await asyncio.wait_for(
-                call,
-                timeout=timeout_ms / 1000.0
-            )
-            exec_time = (time.time() - start_time) * 1000
+        awaitable = call() if callable(call) else call
+        if inspect.isawaitable(awaitable):
+            try:
+                result = await asyncio.wait_for(
+                    awaitable,
+                    timeout=timeout_ms / 1000.0
+                )
+            except asyncio.TimeoutError:
+                exec_time = (time.time() - start_time) * 1000
+                logger.warning(
+                    "Model %s timed out after %.0fms", model_name, exec_time
+                )
+                raise
+        else:
+            result = awaitable
+        exec_time = (time.time() - start_time) * 1000
 
-            # Extract response and confidence
-            if isinstance(result, dict):
-                response = result.get("response") or result
-                confidence = result.get("confidence", 0.7)
-            else:
-                response = result
-                confidence = 0.7
+        # Extract response and confidence
+        if isinstance(result, tuple) and len(result) in (2, 3):
+            response, confidence = result[0], result[1]
+        elif isinstance(result, dict):
+            response = result.get("response") or result
+            confidence = result.get("confidence", 0.7)
+        else:
+            response = result
+            confidence = 0.7
 
-            return response, confidence, exec_time
-        except asyncio.TimeoutError:
-            exec_time = (time.time() - start_time) * 1000
-            logger.warning("Model %s timed out after %.0fms", model_name, exec_time)
-            return None, 0.0, exec_time
+        return response, confidence, exec_time
 
     def _apply_voting_strategy(
         self,
