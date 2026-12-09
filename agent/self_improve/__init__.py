@@ -26,6 +26,18 @@ from agent.self_improve.policy import (
     is_protected,
     screen,
 )
+from agent.self_improve.proposer import (
+    ApplyPatch,
+    Brain,
+    Proposal,
+    ProposalDraft,
+    ProposalError,
+    ProposalRequest,
+    build_subagent_brief,
+    parse_draft_response,
+    paths_in_diff,
+    propose,
+)
 from agent.self_improve.targets import (
     REFUSED,
     REFUTED,
@@ -54,4 +66,14 @@ __all__ = [
     "forbidden_intent",
     "PROTECTED_PATHS",
     "RailViolation",
+    "ProposalRequest",
+    "ProposalDraft",
+    "Proposal",
+    "ProposalError",
+    "Brain",
+    "ApplyPatch",
+    "propose",
+    "parse_draft_response",
+    "build_subagent_brief",
+    "paths_in_diff",
 ]
