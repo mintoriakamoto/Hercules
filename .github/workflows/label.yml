@@ -6,11 +6,19 @@
 # https://github.com/actions/labeler
 
 name: Labeler
-on: [pull_request_target]
+# Runs on pull_request, not pull_request_target. Since 2026-12-02 GitHub blocks
+# pull_request_target in public repositories unless an Actions event policy
+# allows it, which made every run of this workflow end in startup_failure.
+# Labeling only needs the changed-file list, so pull_request is enough for
+# same-repository PRs. Fork and Dependabot PRs get a read-only token on
+# pull_request, so the job is skipped for them instead of failing.
+on: [pull_request]
 
 jobs:
   label:
-
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       contents: read
