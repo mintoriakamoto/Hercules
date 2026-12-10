@@ -20,8 +20,6 @@ from typing import Any, Optional, Dict, List
 from enum import Enum
 
 from hercules_constants import get_hercules_home
-import httpx
-import requests
 
 
 class ImprovementType(Enum):
@@ -61,6 +59,11 @@ class SkillImprovement:
     applied: bool = False
     confidence: float = 0.5  # 0.0-1.0, Bayesian uncertainty quantification
     rollback_key: Optional[str] = None
+    # A replayable check whose exit code is the verdict. An improvement may be
+    # marked applied only when this proof is replayed by an independent verifier
+    # and passes — a self-reported ``improvement_ratio`` is not evidence.
+    proof_command: Optional[str] = None
+    proof_expect_exit: int = 0
 
 
 @dataclass
@@ -205,25 +208,86 @@ class SelfImprovementEngine:
         self,
         skill_name: str,
         improvement: SkillImprovement,
-    ) -> bool:
-        """Apply an improvement to a skill.
+        *,
+        gate=None,
+        proposer=None,
+    ) -> Dict[str, Any]:
+        """Apply an improvement — only when an independent proof verifies it.
+
+        An improvement is marked applied only after its declared proof is
+        replayed by an independent verifier (the ``gate``) and passes. Without
+        a proof, or without a gate to replay it, the improvement is refused:
+        a self-reported ``improvement_ratio`` is not evidence, and this is the
+        whole point of the consensus layer ("a claim's standing comes from
+        re-running its proof, not from what any agent asserts about it").
 
         Args:
             skill_name: Skill to improve
-            improvement: SkillImprovement to apply
+            improvement: SkillImprovement to apply (must carry ``proof_command``)
+            gate: an ``agent.self_improve.ProofGate`` whose verifier is not the
+                proposer; it replays the proof and derives the verdict
+            proposer: the ``Identity`` making the claim (never its own oracle)
 
         Returns:
-            True if applied successfully
+            A result dict: ``applied`` (bool), ``outcome``
+            (verified/refuted/unproven/refused), and a ``reason``.
         """
-        profile = self._load_or_create_profile(skill_name)
+        if not improvement.proof_command:
+            return {
+                "applied": False,
+                "outcome": "refused",
+                "reason": (
+                    "no proof: an improvement must carry a proof_command "
+                    "(a replayable check) to be applied"
+                ),
+            }
+        if gate is None or proposer is None:
+            return {
+                "applied": False,
+                "outcome": "refused",
+                "reason": (
+                    "no gate: cannot apply without an independent proof gate "
+                    "to replay the proof"
+                ),
+            }
 
-        # Update profile
+        # Lazy import: keep the consensus/self_improve dependency off the
+        # module import path and out of the way until an apply is attempted.
+        from agent.consensus.proofs import Proof
+        from agent.self_improve import Improvement as _Improvement
+        from agent.self_improve.gate import outcome_of
+
+        candidate = _Improvement(
+            problem=f"{skill_name}: {improvement.description}".strip()[:200]
+            or skill_name,
+            solution_hash=improvement.version,
+            proof=Proof(
+                command=improvement.proof_command,
+                expect_exit=improvement.proof_expect_exit,
+            ),
+        )
+        claim = gate.make_claim(proposer, candidate)
+        result = gate.judge(claim)
+        outcome = outcome_of(result)
+
+        if outcome != "verified":
+            return {
+                "applied": False,
+                "outcome": outcome,
+                "reason": f"proof did not verify (independent replay: {outcome})",
+            }
+
+        profile = self._load_or_create_profile(skill_name)
         profile.current_version = improvement.version
         improvement.applied = True
-
         self._save_profile(profile)
 
-        return True
+        return {
+            "applied": True,
+            "outcome": "verified",
+            "reason": "independent proof passed",
+            "version": improvement.version,
+        }
 
     def validate_improvement(
         self,
@@ -467,6 +531,8 @@ class SelfImprovementEngine:
                     "description": imp.description,
                     "applied": imp.applied,
                     "confidence": imp.confidence,
+                    "proof_command": imp.proof_command,
+                    "proof_expect_exit": imp.proof_expect_exit,
                 }
                 for imp in profile.improvements
             ],
@@ -525,6 +591,8 @@ class SelfImprovementEngine:
                     description=imp_data.get("description", ""),
                     applied=imp_data.get("applied", False),
                     confidence=imp_data.get("confidence", 0.5),
+                    proof_command=imp_data.get("proof_command"),
+                    proof_expect_exit=imp_data.get("proof_expect_exit", 0),
                 )
                 profile.improvements.append(improvement)
             except Exception:
