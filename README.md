@@ -262,4 +262,4 @@ scripts/run_tests.sh
 
 MIT — see [LICENSE](LICENSE).
 
-An independent project derived from Hercules Agent by [Nous Research](https://nousresearch.com) (MIT) — not affiliated with or endorsed by Nous Research.
+An independent project derived from Hermes Agent by [Nous Research](https://nousresearch.com) (MIT) — not affiliated with or endorsed by Nous Research.
