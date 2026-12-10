@@ -22,6 +22,12 @@ from agent.self_improve.brain import (
     make_local_completion,
     openai_chat_completion,
 )
+from agent.self_improve.adversarial import (
+    AdversarialGate,
+    Disproof,
+    MultiJudgeGate,
+    run_disproofs,
+)
 from agent.self_improve.gate import ProofGate, outcome_of
 from agent.self_improve.harness import Implementer, Publisher, run_improvement
 from agent.self_improve.ledger import FitnessLedger
@@ -87,6 +93,10 @@ __all__ = [
     "REFUSED",
     "ProofGate",
     "outcome_of",
+    "AdversarialGate",
+    "MultiJudgeGate",
+    "Disproof",
+    "run_disproofs",
     "FitnessLedger",
     "run_improvement",
     "attempt_improvement",
