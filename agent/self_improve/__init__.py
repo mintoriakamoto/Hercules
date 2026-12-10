@@ -25,6 +25,16 @@ from agent.self_improve.brain import (
 from agent.self_improve.gate import ProofGate, outcome_of
 from agent.self_improve.harness import Implementer, Publisher, run_improvement
 from agent.self_improve.ledger import FitnessLedger
+from agent.self_improve.guardrails import (
+    BenchmarkGate,
+    EditBudget,
+    diff_stats,
+    edit_budget_reason,
+    restore_snapshot,
+    run_guarded_improvement,
+    run_held_out,
+    snapshot_paths,
+)
 from agent.self_improve.planner import (
     ABANDONED,
     DONE,
@@ -96,6 +106,14 @@ __all__ = [
     "PENDING",
     "DONE",
     "ABANDONED",
+    "EditBudget",
+    "diff_stats",
+    "edit_budget_reason",
+    "snapshot_paths",
+    "restore_snapshot",
+    "run_held_out",
+    "BenchmarkGate",
+    "run_guarded_improvement",
     "Implementer",
     "Publisher",
     "screen",
