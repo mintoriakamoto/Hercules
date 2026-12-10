@@ -25,6 +25,13 @@ from agent.self_improve.brain import (
 from agent.self_improve.gate import ProofGate, outcome_of
 from agent.self_improve.harness import Implementer, Publisher, run_improvement
 from agent.self_improve.ledger import FitnessLedger
+from agent.self_improve.planner import (
+    ABANDONED,
+    DONE,
+    PENDING,
+    Planner,
+    Target,
+)
 from agent.self_improve.policy import (
     PROTECTED_PATHS,
     RailViolation,
@@ -84,6 +91,11 @@ __all__ = [
     "RefineBudget",
     "RefineResult",
     "RefineTurn",
+    "Planner",
+    "Target",
+    "PENDING",
+    "DONE",
+    "ABANDONED",
     "Implementer",
     "Publisher",
     "screen",
