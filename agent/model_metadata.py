@@ -332,6 +332,12 @@ DEFAULT_CONTEXT_LENGTHS = {
     "qwen3.6-plus": 1048576,  # 1M context (DashScope/Alibaba & OpenRouter)
     "qwen3-coder-plus": 1000000,  # 1M context
     "qwen3-coder": 262144,  # 256K context
+    # Qwen4 — open Apache-2.0 MoE, ~3.8B active/token, 1M native context.
+    # Rides the existing OpenAI-compatible chat_completions transport (local
+    # Ollama/vLLM/llama.cpp/LM Studio or hosted), so no new transport is needed.
+    # https://huggingface.co/blog/qwen4 ; https://ollama.com/library/qwen4/tags
+    "qwen4-35b-a3b": 1048576,  # 1M native context
+    "qwen4": 262144,  # Qwen4 family fallback before the generic catch-all
     "qwen": 131072,
     # MiniMax — M3 is 1M context (max output 512K); M2.x series is 204,800.
     # Keys use substring matching (longest-first), so "minimax-m3" wins over
