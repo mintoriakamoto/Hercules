@@ -33,6 +33,13 @@ from agent.self_improve.policy import (
     is_protected,
     screen,
 )
+from agent.self_improve.refine import (
+    RefineBudget,
+    RefineResult,
+    RefineTurn,
+    attempt_with_refinement,
+    refine,
+)
 from agent.self_improve.proposer import (
     ApplyPatch,
     Brain,
@@ -72,6 +79,11 @@ __all__ = [
     "make_local_completion",
     "openai_chat_completion",
     "Completion",
+    "refine",
+    "attempt_with_refinement",
+    "RefineBudget",
+    "RefineResult",
+    "RefineTurn",
     "Implementer",
     "Publisher",
     "screen",
