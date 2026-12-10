@@ -15,6 +15,13 @@ consensus layer, or this package itself.
 
 from __future__ import annotations
 
+from agent.self_improve.attempt import Execute, attempt_improvement, git_apply_patch
+from agent.self_improve.brain import (
+    Completion,
+    make_brain,
+    make_local_completion,
+    openai_chat_completion,
+)
 from agent.self_improve.gate import ProofGate, outcome_of
 from agent.self_improve.harness import Implementer, Publisher, run_improvement
 from agent.self_improve.ledger import FitnessLedger
@@ -58,6 +65,13 @@ __all__ = [
     "outcome_of",
     "FitnessLedger",
     "run_improvement",
+    "attempt_improvement",
+    "git_apply_patch",
+    "Execute",
+    "make_brain",
+    "make_local_completion",
+    "openai_chat_completion",
+    "Completion",
     "Implementer",
     "Publisher",
     "screen",
