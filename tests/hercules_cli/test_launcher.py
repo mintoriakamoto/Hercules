@@ -5,6 +5,8 @@ import sys
 import types
 from pathlib import Path
 
+import pytest
+
 
 def test_launcher_delegates_to_argparse_entrypoint(monkeypatch):
     """`./hercules` should use `hercules_cli.main`, not the legacy Fire wrapper."""
@@ -37,6 +39,10 @@ def test_launcher_delegates_to_argparse_entrypoint(monkeypatch):
 
     monkeypatch.setattr(sys, "argv", [str(launcher_path), "gateway", "status"])
 
-    runpy.run_path(str(launcher_path), run_name="__main__")
+    # The launcher goes through hercules_cli.entry, which ends with
+    # ``raise SystemExit(main())``.
+    with pytest.raises(SystemExit) as exc:
+        runpy.run_path(str(launcher_path), run_name="__main__")
 
+    assert exc.value.code == 0
     assert called == ["hercules_cli.main"]

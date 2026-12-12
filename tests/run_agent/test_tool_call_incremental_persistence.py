@@ -150,8 +150,10 @@ def test_run_conversation_flushes_assistant_tool_call_before_execution():
 def test_execute_tool_calls_sequential_flushes_each_tool_result_before_next_dispatch():
     agent = _make_agent()
     tool_calls = [
-        _mock_tool_call(name="web_search", call_id="c1"),
-        _mock_tool_call(name="web_search", call_id="c2"),
+        # Distinct arguments: identical calls in one batch are collapsed by
+        # the tool executor's in-batch dedup ("[duplicate skipped; continue]").
+        _mock_tool_call(name="web_search", arguments='{"query": "a"}', call_id="c1"),
+        _mock_tool_call(name="web_search", arguments='{"query": "b"}', call_id="c2"),
     ]
     messages: list = []
     assistant_message = SimpleNamespace(content="", tool_calls=tool_calls)
@@ -208,8 +210,10 @@ def test_execute_tool_calls_sequential_flushes_each_tool_result_before_next_disp
 def test_execute_tool_calls_concurrent_flushes_each_tool_result_in_order():
     agent = _make_agent()
     tool_calls = [
-        _mock_tool_call(name="web_search", call_id="c1"),
-        _mock_tool_call(name="web_search", call_id="c2"),
+        # Distinct arguments: identical calls in one batch are collapsed by
+        # the tool executor's in-batch dedup ("[duplicate skipped; continue]").
+        _mock_tool_call(name="web_search", arguments='{"query": "a"}', call_id="c1"),
+        _mock_tool_call(name="web_search", arguments='{"query": "b"}', call_id="c2"),
     ]
     messages: list = []
     assistant_message = SimpleNamespace(content="", tool_calls=tool_calls)
