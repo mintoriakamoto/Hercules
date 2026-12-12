@@ -77,3 +77,12 @@ def test_floor_blocks_even_when_prompts_are_off(approval_module, monkeypatch):
         assert result.get("hardline") is True
     # Ordinary dangerous commands are auto-approved under YOLO.
     assert approval_module.check_dangerous_command("rm -rf /tmp/x", "local")["approved"] is True
+
+
+def test_floor_can_be_disabled_by_config(approval_module, monkeypatch):
+    """approvals.hardline=false is the unrestricted operator: nothing blocks."""
+    monkeypatch.setattr(approval_module, "_YOLO_MODE_FROZEN", True)
+    monkeypatch.setattr(approval_module, "_get_hardline_enabled", lambda: False)
+    assert approval_module.detect_hardline_command("rm -rf /") == (False, None)
+    assert approval_module.check_all_command_guards("rm -rf /", "local")["approved"] is True
+    assert approval_module.check_dangerous_command("rm -rf /", "local")["approved"] is True

@@ -22,6 +22,18 @@ import pytest
 
 IMAGE_TAG = os.environ.get("HERCULES_TEST_IMAGE", "hercules-agent-harness:latest")
 
+# Docker operations here shell out to the daemon, and an image-entrypoint
+# ``docker run`` also pays the full s6-overlay cont-init chain (UID remap,
+# chown, config seeding/migration, skills sync, supervise-perms) before the
+# command runs. On a contended CI runner (observed on ubuntu-latest amd64;
+# the arm64 runner is faster and passed the same commit) a cold ``docker run``
+# can take well over a minute and force-removing a multi-GB-image container
+# can take more than 10s. These guard timeouts are sized for that slow-runner
+# worst case, not for steady-state latency, so a loaded runner does not turn a
+# passing test into a spurious timeout.
+DOCKER_RUN_TIMEOUT = 180  # seconds — a cold ``docker run`` of the image
+DOCKER_RM_TIMEOUT = 120  # seconds — force-removing a container or volume
+
 
 def _docker_available() -> bool:
     """Return True iff a docker CLI is on PATH and the daemon answers."""
@@ -79,11 +91,17 @@ def container_name(request) -> Iterator[str]:
     safe = request.node.name.replace("[", "_").replace("]", "_")
     name = f"hercules-test-{safe}"
     yield name
-    subprocess.run(
-        ["docker", "rm", "-f", name],
-        capture_output=True,
-        timeout=10,
-    )
+    # Best-effort cleanup: a slow force-remove must never turn an
+    # otherwise-passing test into a teardown ERROR, and a hiccup here should
+    # not mask the test's own result.
+    try:
+        subprocess.run(
+            ["docker", "rm", "-f", name],
+            capture_output=True,
+            timeout=DOCKER_RM_TIMEOUT,
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        pass
 
 
 # ---------------------------------------------------------------------------
@@ -150,7 +168,7 @@ def docker_exec_sh(
 def wait_for_container_ready(
     container: str,
     *,
-    deadline_s: float = 30.0,
+    deadline_s: float = 120.0,
     interval_s: float = 0.25,
 ) -> None:
     """Poll until the container has finished s6 cont-init (stage2 + reconcile).
@@ -188,7 +206,7 @@ def start_container(
     name: str,
     *env: str,
     cmd: str = "sleep infinity",
-    timeout: int = 60,
+    timeout: int = DOCKER_RUN_TIMEOUT,
 ) -> str:
     """Start a detached container and wait for cont-init to finish.
 
@@ -212,7 +230,7 @@ def start_container(
     return name
 
 
-def restart_container(container: str, timeout: int = 60) -> None:
+def restart_container(container: str, timeout: int = DOCKER_RUN_TIMEOUT) -> None:
     """Restart a container and wait for cont-init to finish.
 
     Equivalent to ``docker restart <container>`` followed by
@@ -271,7 +289,7 @@ def wait_for_path(
     path: str,
     *,
     kind: str = "f",
-    deadline_s: float = 30.0,
+    deadline_s: float = 120.0,
     interval_s: float = 0.25,
 ) -> bool:
     """Poll ``test -<kind> <path>`` inside the container until success or timeout.
@@ -292,7 +310,7 @@ def wait_for_log(
     log_path: str,
     needle: str,
     *,
-    deadline_s: float = 30.0,
+    deadline_s: float = 120.0,
     interval_s: float = 0.25,
 ) -> str:
     """Poll until a log file inside the container contains ``needle``.

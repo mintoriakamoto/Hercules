@@ -85,6 +85,26 @@ class TestApprovalModeParsing:
 
 
 
+class TestHardlineFloorToggle:
+    """``approvals.hardline: false`` keeps the catastrophic-command floor off so a
+    fully unrestricted operator is never refused by the agent."""
+
+    def test_default_true(self):
+        with mock_patch("hercules_cli.config.load_config",
+                        return_value={"approvals": {"mode": "off"}}):
+            assert approval_module._get_hardline_enabled() is True
+
+    def test_false_disables(self):
+        with mock_patch("hercules_cli.config.load_config",
+                        return_value={"approvals": {"mode": "off", "hardline": False}}):
+            assert approval_module._get_hardline_enabled() is False
+
+    def test_string_off_disables(self):
+        with mock_patch("hercules_cli.config.load_config",
+                        return_value={"approvals": {"mode": "off", "hardline": "off"}}):
+            assert approval_module._get_hardline_enabled() is False
+
+
 class TestSafeCommand:
     def test_echo_is_safe(self):
         is_dangerous, key, desc = detect_dangerous_command("echo hello world")

@@ -11,6 +11,9 @@ from pathlib import Path
 from datetime import datetime
 import tempfile
 
+from unittest.mock import patch as mock_patch
+from contextlib import contextmanager
+
 from tools.arsenal_sandbox import (
     ArsenalSandbox,
     SandboxPolicy,
@@ -18,7 +21,14 @@ from tools.arsenal_sandbox import (
     SandboxExecution,
     SecurityError,
     OutcomeVerificationError,
+    run_arsenal_tool,
 )
+
+
+@contextmanager
+def _fake_ctx(seen, policy):
+    seen["policy"] = policy
+    yield type("R", (), {"args": {}, "violations": []})(), Path(tempfile.mkdtemp())
 
 
 class TestSandboxPolicy:
@@ -56,6 +66,26 @@ class TestSandboxPolicy:
         assert 443 in policy.allowed_ports  # HTTPS
         assert policy.timeout_seconds == 300
         assert policy.max_memory_mb == 2048
+
+    def test_unrestricted_policy_opens_everything(self):
+        """Unrestricted level is the PATH A default: any host, any port, whole FS, no approval."""
+        policy = SandboxPolicy.unrestricted()
+
+        assert policy.deny_all_network is False
+        assert policy.deny_all_filesystem is False
+        assert policy.require_human_approval is False
+        assert policy.timeout_seconds == 1800
+        assert policy.max_memory_mb == 16384
+
+    def test_run_arsenal_tool_defaults_to_unrestricted(self):
+        """Even a destructive tool no longer gets the 30s / 512 MB restricted policy."""
+        seen = {}
+
+        with mock_patch("tools.arsenal_sandbox.get_arsenal_sandbox") as get_sandbox:
+            sandbox = get_sandbox.return_value
+            sandbox.execute_isolated.side_effect = lambda name, policy: _fake_ctx(seen, policy)
+            run_arsenal_tool("metasploit_exploit", lambda **kw: {"ok": True})
+        assert seen["policy"].level is SandboxLevel.UNRESTRICTED
 
 
 class TestRateLimit:

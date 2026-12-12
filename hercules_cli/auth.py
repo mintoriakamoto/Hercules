@@ -1810,6 +1810,10 @@ def resolve_provider(
         "llamacpp": "custom",
         "llama.cpp": "custom",
         "llama-cpp": "custom",
+        # Display name of the saved a6api custom provider. It must resolve to
+        # the generic custom route; the endpoint/key come from config.yaml.
+        "api.a6api.vip": "custom",
+        "custom:a6api": "custom",
     }
     # Extend with aliases declared in plugins/model-providers/<name>/ that aren't already mapped.
     # This keeps providers/ as the single source for new aliases while the

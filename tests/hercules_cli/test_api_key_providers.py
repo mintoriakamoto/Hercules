@@ -1271,6 +1271,12 @@ class TestHuggingFaceModels:
 
         assert _PROVIDER_ALIASES.get("hf") == "huggingface"
         assert _PROVIDER_ALIASES.get("hugging-face") == "huggingface"
+        assert _PROVIDER_ALIASES.get("api.a6api.vip") == "custom"
+        assert _PROVIDER_ALIASES.get("custom:a6api") == "custom"
+
+    def test_a6api_display_name_resolves_to_custom(self):
+        assert resolve_provider("Api.a6api.vip") == "custom"
+        assert resolve_provider("custom:a6api") == "custom"
 
     def test_provider_label(self):
         from hercules_cli.models import _PROVIDER_LABELS

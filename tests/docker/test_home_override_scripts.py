@@ -13,6 +13,7 @@ from __future__ import annotations
 import subprocess
 
 from tests.docker.conftest import (
+    DOCKER_RUN_TIMEOUT,
     docker_exec,
     docker_exec_sh,
     start_container,
@@ -35,7 +36,7 @@ def test_main_wrapper_preserves_docker_workdir(
         ["docker", "run", "--rm", "-w", "/tmp", built_image, "sh", "-c", "pwd"],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=DOCKER_RUN_TIMEOUT,
     )
     assert r.returncode == 0, f"container failed: {r.stderr[-1000:]}"
     # The stage2 hook emits boot logs (config migration, skills sync)
