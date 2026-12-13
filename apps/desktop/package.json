@@ -170,7 +170,7 @@
     "dompurify": "^3.5.0"
   },
   "build": {
-    "electronVersion": "40.10.6",
+    "electronVersion": "42.11.16",
     "appId": "com.mintoriakamoto.hercules",
     "productName": "Hercules",
     "executableName": "Hercules",
