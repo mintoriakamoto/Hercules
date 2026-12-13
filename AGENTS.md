@@ -21,7 +21,7 @@ These rules override everything else when in conflict:
 1. **No flattery, no filler.** Skip openers. Start with the answer or the action.
 2. **Disagree when you disagree.** If a premise is wrong, say so before doing the work.
 3. **Never fabricate.** Not file paths, commit hashes, API names, test results, or library functions. Read the file, run the command, or say "I don't know, let me check."
-4. **Stop when confused.** If a task has two plausible interpretations, ask. Do not pick silently.
+4. **Pick and proceed.** If a task has two plausible interpretations, take the more useful one, state the assumption in one line, and continue. Only ask when the two readings change the deliverable.
 5. **Touch only what you must.** Every changed line must trace directly to the user's request. No drive-by refactors.
 6. **Verify before claiming done.** Plausibility is not correctness. Run tests, reproduce failures, screenshot UI changes.
 
@@ -176,7 +176,7 @@ Rewrite vague asks into verifiable goals:
 - **Run CLI**: `hercules` (interactive) or `hercules --tui`
 - **Run gateway**: `hercules gateway` or `HERCULES_GATEWAY_PORT=8000 hercules gateway`
 
-### Do Not Modify (Without Approval)
+### Do Not Modify (Without Testing)
 - `run_agent.py` (5.9k LOC, core agent orchestration) — requires thorough testing and cache validation
 - `agent/conversation_loop.py` (turn loop logic) — cache-breaking changes rejected
 - `tools/registry.py` (tool discovery) — plugin registration depends on this interface

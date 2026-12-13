@@ -1102,7 +1102,7 @@ def format_token_count_compact(value: int) -> str:
 
     sign = "-" if value < 0 else ""
     units = ((1_000_000_000, "B"), (1_000_000, "M"), (1_000, "K"))
-    for threshold, suffix in units:
+    for idx, (threshold, suffix) in enumerate(units):
         if abs_value >= threshold:
             scaled = abs_value / threshold
             if scaled < 10:
@@ -1113,6 +1113,12 @@ def format_token_count_compact(value: int) -> str:
                 text = f"{scaled:.0f}"
             if "." in text:
                 text = text.rstrip("0").rstrip(".")
+            # Rounding at the 0-decimal tier can carry the scaled value up to
+            # 1000 (e.g. 999,999 / 1_000 -> "1000"); promote to the next-larger
+            # unit so the mantissa never reads "1000K"/"1000M".
+            if text == "1000" and idx > 0:
+                _, suffix = units[idx - 1]
+                text = "1"
             return f"{sign}{text}{suffix}"
 
     return f"{value:,}"

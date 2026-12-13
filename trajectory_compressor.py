@@ -577,7 +577,12 @@ class TrajectoryCompressor:
         try:
             return len(self.tokenizer.encode(text))
         except Exception:
-            # Fallback to character estimate
+            # Fallback to character estimate. The tokenizer is third-party
+            # (tiktoken and friends) and raises more than AttributeError/
+            # ValueError: KeyError for an unknown encoding, OSError/RuntimeError
+            # when a BPE file cannot be fetched. None of those may abort a
+            # compression run — a wrong count degrades quality, a raise loses
+            # the whole trajectory.
             return len(text) // 4
 
     def count_trajectory_tokens(self, trajectory: List[Dict[str, str]]) -> int:

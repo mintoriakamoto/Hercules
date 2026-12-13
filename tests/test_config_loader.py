@@ -149,6 +149,18 @@ class TestConfigLoader:
         assert "Unknown provider" in error_msg
         assert "unsupported-provider" in error_msg
 
+    def test_custom_provider_is_accepted(self):
+        """Runtime-resolved 'custom' provider must pass validation."""
+        config = ConfigLoader.load(
+            model="glm-5.3-abliterated",
+            api_key="sk-custom-test-key",
+            provider="custom",
+            base_url="https://api.a6api.vip/v1",
+        )
+        assert config["provider"] == "custom"
+        assert config["base_url"] == "https://api.a6api.vip/v1"
+        assert config["model"] == "glm-5.3-abliterated"
+
     def test_create_example_config_returns_valid_content(self):
         """Example config should be valid YAML."""
         content = ConfigLoader.create_example_config()
@@ -213,15 +225,13 @@ provider: anthropic
 """
         )
 
-        # Mock home directory
-        original_home = Path.home
-        try:
-            Path.home = lambda: tmp_path
-            config = ConfigLoader.load()
-            assert config["model"] == "claude-opus-4-20250514"
-            assert config["api_key"] == "sk-ant-file-key"
-        finally:
-            Path.home = original_home
+        # Point HERCULES_HOME at the tempdir. Patching Path.home only worked
+        # because ConfigLoader hardcoded ~/.hercules; the loader now resolves
+        # through get_hercules_home(), like every other consumer.
+        monkeypatch.setenv("HERCULES_HOME", str(config_dir))
+        config = ConfigLoader.load()
+        assert config["model"] == "claude-opus-4-20250514"
+        assert config["api_key"] == "sk-ant-file-key"
 
     def test_env_overrides_file_config(self, tmp_path, monkeypatch):
         """Environment variables should override file config."""
@@ -240,12 +250,10 @@ api_key: sk-ant-file-key
         # Set environment variable to override
         monkeypatch.setenv("HERCULES_API_KEY", "sk-ant-env-key")
 
-        # Mock home directory
-        original_home = Path.home
-        try:
-            Path.home = lambda: tmp_path
-            config = ConfigLoader.load()
-            assert config["api_key"] == "sk-ant-env-key"  # Env wins
-            assert config["model"] == "claude-opus-4-20250514"  # File value
-        finally:
-            Path.home = original_home
+        # Point HERCULES_HOME at the tempdir. Patching Path.home only worked
+        # because ConfigLoader hardcoded ~/.hercules; the loader now resolves
+        # through get_hercules_home(), like every other consumer.
+        monkeypatch.setenv("HERCULES_HOME", str(config_dir))
+        config = ConfigLoader.load()
+        assert config["api_key"] == "sk-ant-env-key"  # Env wins
+        assert config["model"] == "claude-opus-4-20250514"  # File value

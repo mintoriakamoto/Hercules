@@ -30,7 +30,8 @@ Inspired by Clawdbot's ``normalizeAnthropicModelId`` pattern.
 from __future__ import annotations
 
 import re
-from typing import Optional
+from collections.abc import Mapping
+from typing import Any, Optional
 
 # ---------------------------------------------------------------------------
 # Vendor prefix mapping
@@ -324,6 +325,28 @@ def _prepend_vendor(model_name: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _coerce_model_name(model_input: Any) -> str:
+    """Reduce any ``model:`` config shape to the bare model identifier.
+
+    ``model:`` is either a string or a mapping (``{default, provider, base_url,
+    api_key_env, ...}``). The mapping form reaches this function whenever a
+    caller hands over the raw config block instead of the resolved name, so
+    reduce it here rather than raising ``AttributeError`` on ``.strip()`` —
+    this module's contract is to always return a best-effort string.
+    """
+    if isinstance(model_input, str):
+        return model_input
+    if isinstance(model_input, Mapping):
+        for key in ("default", "name", "model"):
+            value = model_input.get(key)
+            if isinstance(value, str) and value.strip():
+                return value
+        return ""
+    if model_input is None:
+        return ""
+    return str(model_input)
+
+
 def normalize_model_for_provider(model_input: str, target_provider: str) -> str:
     """Translate a model name into the format the target provider's API expects.
 
@@ -382,8 +405,11 @@ def normalize_model_for_provider(model_input: str, target_provider: str) -> str:
 
         >>> normalize_model_for_provider("MiMo-V2.5-Pro", "xiaomi")
         'mimo-v2.5-pro'
+
+        >>> normalize_model_for_provider({"default": "deepseek-v3"}, "deepseek")
+        'deepseek-chat'
     """
-    name = (model_input or "").strip()
+    name = _coerce_model_name(model_input).strip()
     if not name:
         return name
 

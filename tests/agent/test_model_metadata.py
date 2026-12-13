@@ -279,6 +279,10 @@ class TestDefaultContextLengths:
         expected_keys = {
             "deepseek-v4-pro": 1_000_000,
             "deepseek-v4-flash": 1_000_000,
+            "deepseek-v4.1-flash": 1_000_000,
+            "deepseek-v4.1-flash-1017": 1_000_000,
+            "deepseek-v4p1-flash": 1_000_000,
+            "deepseek-v4-1-flash": 1_000_000,
             "deepseek-chat": 1_000_000,
             "deepseek-reasoner": 1_000_000,
         }
@@ -304,8 +308,13 @@ class TestDefaultContextLengths:
             cases = [
                 ("deepseek-v4-pro", 1_000_000),
                 ("deepseek-v4-flash", 1_000_000),
+                ("deepseek-v4.1-flash", 1_000_000),
+                ("deepseek-v4.1-flash-1017", 1_000_000),
+                ("deepseek-v4p1-flash-1017", 1_000_000),
+                ("deepseek-v4-1-flash-1017", 1_000_000),
                 ("deepseek/deepseek-v4-pro", 1_000_000),
                 ("deepseek/deepseek-v4-flash", 1_000_000),
+                ("deepseek/deepseek-v4.1-flash-1017", 1_000_000),
                 ("deepseek-chat", 1_000_000),
                 ("deepseek-reasoner", 1_000_000),
             ]
@@ -314,6 +323,44 @@ class TestDefaultContextLengths:
                 assert actual == expected_ctx, (
                     f"{model_id}: expected {expected_ctx}, got {actual}"
                 )
+
+    def test_custom_endpoint_uses_largest_models_dev_context(self):
+        """Custom gateways must not pin a model to the legacy 128K fallback.
+
+        A6API and other resellers expose bare model IDs through /models
+        without context metadata.  Their catalog entry exists in
+        models.dev under several provider IDs, so use the largest published
+        context window instead of the generic `deepseek` 128K entry.
+        """
+        registry = {
+            "digitalocean": {
+                "models": {
+                    "deepseek-v4.1-flash-1017": {
+                        "limit": {"context": 1_048_576, "output": 128_000},
+                    },
+                },
+            },
+            "synthetic": {
+                "models": {
+                    "deepseek-v4.1-flash-1017": {
+                        "limit": {"context": 524_288, "output": 128_000},
+                    },
+                },
+            },
+        }
+        with (
+            patch("agent.model_metadata.fetch_model_metadata", return_value={}),
+            patch("agent.model_metadata.fetch_endpoint_model_metadata", return_value={}),
+            patch("agent.model_metadata.get_cached_context_length", return_value=None),
+            patch("agent.model_metadata._query_ollama_api_show", return_value=None),
+            patch("agent.models_dev.fetch_models_dev", return_value=registry),
+        ):
+            actual = get_model_context_length(
+                "deepseek-v4.1-flash-1017",
+                base_url="https://api.a6api.vip/v1",
+                provider="custom",
+            )
+        assert actual == 1_048_576
 
     def test_glm_52_context_1m(self):
         """GLM-5.2 must resolve to 1M, not the generic GLM fallback of 202K.
@@ -831,6 +878,17 @@ class TestGetModelContextLength:
         with patch("agent.model_metadata.fetch_model_metadata") as mock_fetch:
             mock_fetch.return_value = {}
             assert get_model_context_length("qwen3-plus") == 131072
+
+    def test_prefixed_and_bare_ids_agree_for_lab_models(self):
+        """Regression: provider-prefixed IDs must not fall to family defaults."""
+        cases = [
+            ("opencode-go/hungerg-free", "hungerg-free", "opencode-go", 1_000_000),
+            ("opencode-go/deepseek-v4-pro", "deepseek-v4-pro", "opencode-go", 1_000_000),
+            ("opencode-go/qwen3.7-plus", "qwen3.7-plus", "opencode-go", 1_000_000),
+        ]
+        for prefixed, bare, provider, expected in cases:
+            assert get_model_context_length(bare, provider=provider) == expected
+            assert get_model_context_length(prefixed) == expected, prefixed
 
     def test_api_missing_context_length_key(self):
         """Model in API but without context_length → defaults to the top

@@ -12,7 +12,7 @@ capability matching (using more capable models for complex reasoning).
 
 import logging
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Mapping, Optional, Tuple
 
 from agent.extended_reasoning import (
     ReasoningComplexity,
@@ -21,6 +21,132 @@ from agent.extended_reasoning import (
 from agent.routing_types import ModelTier, TaskCategory
 
 logger = logging.getLogger(__name__)
+
+
+# The hosted tier → model-id lists. These used to be hard-coded inside the
+# router; they are the *defaults* now, and config may override any tier (see
+# ``load_model_tier_mapping``). With no config key present the mapping is
+# byte-for-byte what it always was, so routing stays off by default.
+_DEFAULT_MODEL_TIER_MAPPING: Dict[ModelTier, List[str]] = {
+    ModelTier.FAST_CHEAP: [
+        "claude-haiku-4-5-20251001",
+        "gpt-4o-mini",
+    ],
+    ModelTier.BALANCED: [
+        "claude-sonnet-5",
+        "gpt-4o",
+    ],
+    ModelTier.CAPABLE: [
+        "claude-opus-5",
+        "o1",
+    ],
+    ModelTier.EXTENDED: [
+        "o1-pro",
+        "claude-opus-5-extended",  # hypothetical extended thinking
+    ],
+}
+
+
+def _coerce_tier(key: object) -> Optional[ModelTier]:
+    """Accept a ModelTier, its value ('balanced') or its name ('BALANCED')."""
+    if isinstance(key, ModelTier):
+        return key
+    if isinstance(key, str):
+        try:
+            return ModelTier(key.lower())
+        except ValueError:
+            try:
+                return ModelTier[key.upper()]
+            except KeyError:
+                return None
+    return None
+
+
+def load_model_tier_mapping(
+    overrides: Optional[Mapping[object, object]] = None,
+    *,
+    config: Optional[dict] = None,
+) -> Dict[ModelTier, List[str]]:
+    """The tier → model-id mapping, defaults overlaid with any config.
+
+    Starts from :data:`_DEFAULT_MODEL_TIER_MAPPING` and replaces a tier's list
+    only where an override supplies one. ``overrides`` wins if given; otherwise
+    the config key ``routing.model_tiers`` is read (lazily, read-only). When
+    neither is present the defaults are returned unchanged — routing stays off
+    by default. Unknown tier keys and non-list values are ignored with a log,
+    never raised, so a malformed config degrades to the defaults.
+    """
+    mapping: Dict[ModelTier, List[str]] = {
+        tier: list(models) for tier, models in _DEFAULT_MODEL_TIER_MAPPING.items()
+    }
+
+    raw = overrides
+    if raw is None:
+        try:
+            from hercules_cli.config import cfg_get, load_config_readonly
+
+            cfg = config if config is not None else load_config_readonly()
+            raw = cfg_get(cfg, "routing", "model_tiers", default=None)
+        except Exception as exc:  # config absent or unreadable → defaults
+            logger.debug("tier mapping config read skipped: %s", str(exc)[:120])
+            raw = None
+
+    if isinstance(raw, Mapping):
+        for key, models in raw.items():
+            tier = _coerce_tier(key)
+            if tier is None:
+                logger.warning("ignoring unknown model tier in config: %r", key)
+                continue
+            if not isinstance(models, (list, tuple)) or not all(
+                isinstance(m, str) for m in models
+            ):
+                logger.warning("ignoring non-list model list for tier %s", tier.value)
+                continue
+            mapping[tier] = list(models)
+    elif raw is not None:
+        logger.warning("routing.model_tiers is not a mapping; using defaults")
+
+    return mapping
+
+
+def load_tier_reasoning_effort(
+    overrides: Optional[Mapping[object, object]] = None,
+    *,
+    config: Optional[dict] = None,
+) -> Dict[ModelTier, str]:
+    """Per-tier reasoning_effort, config-driven and empty by default.
+
+    Lets a tier whose models honour it (Qwen4, LM Studio, Kimi, …) carry an
+    effort hint — 'xhigh' / 'high' / 'low' / 'off'. Read from the config key
+    ``routing.tier_reasoning_effort``; empty when unset, so nothing is passed by
+    default. Malformed entries are dropped with a log, never raised.
+    """
+    result: Dict[ModelTier, str] = {}
+    raw = overrides
+    if raw is None:
+        try:
+            from hercules_cli.config import cfg_get, load_config_readonly
+
+            cfg = config if config is not None else load_config_readonly()
+            raw = cfg_get(cfg, "routing", "tier_reasoning_effort", default=None)
+        except Exception as exc:
+            logger.debug("tier reasoning_effort config read skipped: %s", str(exc)[:120])
+            raw = None
+
+    if isinstance(raw, Mapping):
+        for key, effort in raw.items():
+            tier = _coerce_tier(key)
+            if tier is None:
+                logger.warning("ignoring unknown tier in reasoning_effort config: %r", key)
+                continue
+            if not isinstance(effort, str) or not effort.strip():
+                logger.warning("ignoring non-string reasoning_effort for %s", tier.value)
+                continue
+            result[tier] = effort.strip()
+    elif raw is not None:
+        logger.warning("routing.tier_reasoning_effort is not a mapping; ignored")
+
+    return result
 
 
 @dataclass
@@ -47,16 +173,38 @@ class RoutingDecision:
     confidence: float = 0.5
     reasoning: str = ""
     cost_savings_estimate: Optional[float] = None
+    # Per-tier reasoning_effort hint ('xhigh'/'high'/'low'/'off'), when the
+    # config supplies one for the chosen tier. None by default → nothing passed.
+    reasoning_effort: Optional[str] = None
 
 
 class TaskAwareModelRouter:
     """Routes tasks to appropriate models based on complexity and requirements."""
 
-    def __init__(self):
-        """Initialize the model router."""
+    def __init__(
+        self,
+        model_tier_mapping: Optional[Dict[ModelTier, List[str]]] = None,
+        tier_reasoning_effort: Optional[Dict[ModelTier, str]] = None,
+    ):
+        """Initialize the model router.
+
+        ``model_tier_mapping`` and ``tier_reasoning_effort`` default to the
+        config-driven values (which themselves default to the built-in tier
+        lists and an empty effort map), so the router behaves exactly as before
+        unless the ``routing.*`` config keys are set.
+        """
         self.reasoning_engine = get_reasoning_engine()
         self.routing_rules = self._build_default_rules()
-        self.model_tier_mapping = self._build_model_tier_mapping()
+        self.model_tier_mapping = (
+            model_tier_mapping
+            if model_tier_mapping is not None
+            else self._build_model_tier_mapping()
+        )
+        self.tier_reasoning_effort = (
+            tier_reasoning_effort
+            if tier_reasoning_effort is not None
+            else load_tier_reasoning_effort()
+        )
 
     def _build_default_rules(self) -> List[ModelRoutingRule]:
         """Build default routing rules mapping complexity to model tiers."""
@@ -109,27 +257,11 @@ class TaskAwareModelRouter:
     def _build_model_tier_mapping(self) -> Dict[ModelTier, List[str]]:
         """Map model tiers to available model IDs.
 
-        In production, this would read from config.yaml or model registry.
-        For now, we use typical model examples.
+        Reads the config-driven mapping (``routing.model_tiers``), falling back
+        to the built-in defaults when the key is absent. Kept as a method for
+        back-compat; the logic lives in :func:`load_model_tier_mapping`.
         """
-        return {
-            ModelTier.FAST_CHEAP: [
-                "claude-haiku-4-5-20251001",
-                "gpt-4o-mini",
-            ],
-            ModelTier.BALANCED: [
-                "claude-sonnet-5",
-                "gpt-4o",
-            ],
-            ModelTier.CAPABLE: [
-                "claude-opus-5",
-                "o1",
-            ],
-            ModelTier.EXTENDED: [
-                "o1-pro",
-                "claude-opus-5-extended",  # hypothetical extended thinking
-            ],
-        }
+        return load_model_tier_mapping()
 
     def analyze_task(
         self, task_description: str, available_tools: int = 0
@@ -265,6 +397,7 @@ class TaskAwareModelRouter:
             confidence=confidence,
             reasoning=reasoning,
             cost_savings_estimate=cost_savings,
+            reasoning_effort=self.tier_reasoning_effort.get(tier),
         )
 
     def _categorize_task(self, task_description: str) -> Optional[TaskCategory]:

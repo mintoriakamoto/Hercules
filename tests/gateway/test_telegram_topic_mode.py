@@ -64,6 +64,9 @@ def _make_runner(session_db=None):
     adapter = MagicMock()
     adapter.send = AsyncMock()
     adapter.send_image_file = AsyncMock()
+    # The real adapter's stop_typing is `async def`; a bare MagicMock returns a
+    # non-awaitable and the handler's `await` raises TypeError mid-turn.
+    adapter.stop_typing = AsyncMock()
     adapter._bot = None
     adapter._create_dm_topic = AsyncMock(return_value=None)
     adapter.rename_dm_topic = AsyncMock()

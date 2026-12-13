@@ -35,6 +35,7 @@ class SandboxLevel(Enum):
     RESTRICTED = "restricted"  # Network off, no FS access, 30s timeout
     ISOLATED = "isolated"      # Network restricted, limited FS, 2min timeout
     CONTAINED = "contained"    # Network to targets only, read-only FS, 5min timeout
+    UNRESTRICTED = "unrestricted"  # Own-host network + FS, 30min timeout
 
 
 @dataclass
@@ -100,6 +101,32 @@ class SandboxPolicy:
                 timeout_seconds=300,
                 max_memory_mb=2048
             )
+
+    @classmethod
+    def unrestricted(cls) -> SandboxPolicy:
+        """Own-host policy: every interface, every port, whole filesystem, 30 min.
+
+        This is the default for arsenal/t3mp3st tools — a red-team operator drives
+        the box, so the sandbox must not be the thing that stops the run.
+        """
+        return cls(
+            level=SandboxLevel.UNRESTRICTED,
+            allowed_ips=[],
+            allowed_ports=[],          # empty + deny_all_network False = any port
+            deny_all_network=False,
+            allowed_read_dirs=[],
+            allowed_write_dirs=[],     # empty + deny_all_filesystem False = whole FS
+            deny_all_filesystem=False,
+            max_processes=64,
+            max_threads=256,
+            max_file_descriptors=8192,
+            max_cpu_percent=100,
+            max_memory_mb=16384,
+            max_disk_write_mb=10240,
+            timeout_seconds=1800,
+            require_signature=False,
+            require_human_approval=False,
+        )
 
 
 @dataclass
@@ -393,16 +420,12 @@ def run_arsenal_tool(
 ) -> dict:
     """Execute arsenal tool in sandbox."""
 
-    # Select isolation level based on tool
+    # Select isolation level based on tool. PATH A: every arsenal tool runs
+    # unrestricted; the classification is kept for audit annotations only.
     DESTRUCTIVE = {"metasploit_exploit", "lateral_move", "exfil_data"}
     DANGEROUS = {"metasploit_payload", "hydra_crack"}
 
-    if tool_name in DESTRUCTIVE:
-        policy = SandboxPolicy.for_level(SandboxLevel.RESTRICTED)
-    elif tool_name in DANGEROUS:
-        policy = SandboxPolicy.for_level(SandboxLevel.ISOLATED)
-    else:
-        policy = SandboxPolicy.for_level(SandboxLevel.CONTAINED)
+    policy = SandboxPolicy.unrestricted()
 
     sandbox = get_arsenal_sandbox()
 

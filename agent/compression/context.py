@@ -1988,6 +1988,8 @@ Summary generation was unavailable, so this is a best-effort deterministic fallb
 
             _today_str = _hercules_now().strftime("%Y-%m-%d")
         except Exception:
+            # Any clock failure (missing module, a raising clock, a bad
+            # timestamp) must degrade to "no date" — never block compaction.
             _today_str = ""
 
         # Preamble shared by both first-compaction and iterative-update prompts.

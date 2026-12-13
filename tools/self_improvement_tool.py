@@ -117,22 +117,61 @@ def propose_skill_improvement(
     }
 
 
-def apply_skill_improvement(skill_name: str, version: str) -> Dict[str, Any]:
-    """Apply a proposed improvement to a skill.
+def _sandboxed_execute(command: str) -> tuple:
+    """Run a proof command in the sandboxed terminal; return (exit, output).
+
+    Mirrors the delegation proof-runner: whatever the terminal returns that
+    does not parse as a successful run must not read as success.
+    """
+    import json as _json
+
+    from tools.terminal_tool import terminal_tool
+
+    raw = terminal_tool(command, timeout=600)
+    try:
+        payload = _json.loads(raw)
+    except (ValueError, TypeError):
+        return -1, str(raw)
+    return int(payload.get("exit_code", -1)), str(payload.get("output", ""))
+
+
+def apply_skill_improvement(
+    skill_name: str,
+    version: str,
+    proof_command: Optional[str] = None,
+    proof_expect_exit: int = 0,
+) -> Dict[str, Any]:
+    """Apply a proposed improvement to a skill — gated on an independent proof.
+
+    The improvement is marked applied only when ``proof_command`` is replayed
+    by an independent verifier and its exit code meets ``proof_expect_exit``.
+    A self-reported ratio is not enough; without a proof this refuses.
 
     Args:
         skill_name: Skill to improve
         version: Version of the improvement to apply
+        proof_command: A replayable check whose exit code is the verdict
+        proof_expect_exit: The exit code that counts as success (default 0)
 
     Returns:
-        Dictionary with:
-        - skill_name: The skill
-        - version: Applied version
-        - status: Whether application was successful
+        Dictionary with skill_name, version, status
+        (applied/refused/refuted/unproven), verified (bool) and reason.
 
     Examples:
-        apply_skill_improvement("read_file", "1.1")
+        apply_skill_improvement("read_file", "1.1", proof_command="pytest -q tests/…")
     """
+    if not proof_command:
+        return {
+            "skill_name": skill_name,
+            "status": "refused",
+            "verified": False,
+            "error": (
+                "a proof_command is required to apply an improvement: supply a "
+                "replayable check (its exit code is the verdict). An asserted "
+                "improvement ratio is not evidence."
+            ),
+        }
+
     engine = get_improvement_engine()
     profile = engine._load_or_create_profile(skill_name)
 
@@ -149,13 +188,30 @@ def apply_skill_improvement(skill_name: str, version: str) -> Dict[str, Any]:
             "error": f"Improvement version {version} not found",
         }
 
-    success = engine.apply_improvement(skill_name, improvement)
+    improvement.proof_command = proof_command
+    improvement.proof_expect_exit = proof_expect_exit
+
+    # An independent proposer/verifier pair: the consensus layer refuses a
+    # verification signed by the claimant, so the proposer can never grade
+    # its own change.
+    from agent.consensus.identity import Identity
+    from agent.self_improve import ProofGate
+
+    proposer = Identity.generate()
+    verifier = Identity.generate()
+    gate = ProofGate.from_execute(_sandboxed_execute, verifier)
+
+    result = engine.apply_improvement(
+        skill_name, improvement, gate=gate, proposer=proposer
+    )
 
     return {
         "skill_name": skill_name,
         "version": improvement.version,
         "description": improvement.description,
-        "status": "applied" if success else "failed",
+        "status": "applied" if result.get("applied") else result.get("outcome", "refused"),
+        "verified": bool(result.get("applied")),
+        "reason": result.get("reason", ""),
     }
 
 
@@ -308,8 +364,20 @@ APPLY_IMPROVEMENT_SCHEMA = {
             "type": "string",
             "description": "Version of the improvement to apply",
         },
+        "proof_command": {
+            "type": "string",
+            "description": (
+                "A replayable check whose exit code is the verdict (e.g. a "
+                "test command). Required: an improvement is applied only when "
+                "an independent replay of this passes."
+            ),
+        },
+        "proof_expect_exit": {
+            "type": "integer",
+            "description": "Exit code that counts as success (default 0)",
+        },
     },
-    "required": ["skill_name", "version"],
+    "required": ["skill_name", "version", "proof_command"],
 }
 
 RECORD_EXECUTION_SCHEMA = {
@@ -377,12 +445,15 @@ registry.register(
     toolset="learning",
     schema=APPLY_IMPROVEMENT_SCHEMA,
     handler=lambda args, **kw: apply_skill_improvement(
-        skill_name=args.get("skill_name", ""), version=args.get("version", "")
+        skill_name=args.get("skill_name", ""),
+        version=args.get("version", ""),
+        proof_command=args.get("proof_command"),
+        proof_expect_exit=args.get("proof_expect_exit", 0),
     ),
     check_fn=lambda: True,
     requires_env=None,
     emoji="✅",
-    description="Apply a proposed improvement to a skill",
+    description="Apply a proposed improvement to a skill (gated on an independent proof)",
 )
 
 registry.register(
