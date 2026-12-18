@@ -164,8 +164,21 @@ def _verify_password(password: str, encoded: str) -> bool:
 
 # A fixed dummy hash used to spend ~equal time when the username is
 # unknown, so an attacker can't distinguish "no such user" (fast) from
-# "wrong password" (slow scrypt) by timing. Computed once at import.
-_DUMMY_HASH = hash_password("dummy-password-for-constant-time-verify")
+# "wrong password" (slow scrypt) by timing.
+#
+# Computed once, when the first provider is constructed — not at import.
+# This module is imported on every agent start, and one scrypt derivation
+# costs ~30 ms that sessions with no dashboard never use. The provider
+# constructor still runs it before any login can be attempted, so the first
+# unknown-username request is not slower than later ones.
+_DUMMY_HASH: Optional[str] = None
+
+
+def _dummy_hash() -> str:
+    global _DUMMY_HASH
+    if _DUMMY_HASH is None:
+        _DUMMY_HASH = hash_password("dummy-password-for-constant-time-verify")
+    return _DUMMY_HASH
 
 
 # ---------------------------------------------------------------------------
@@ -221,6 +234,7 @@ class BasicAuthProvider(DashboardAuthProvider):
             raise ValueError("secret must be at least 16 bytes")
         self._username = username
         self._password_hash = password_hash
+        _dummy_hash()  # warm before any login attempt; see _dummy_hash
         self._secret = secret
         self._ttl = max(60, int(ttl_seconds))
 
@@ -250,7 +264,7 @@ class BasicAuthProvider(DashboardAuthProvider):
         username_ok = hmac.compare_digest(
             username.encode("utf-8"), self._username.encode("utf-8")
         )
-        target_hash = self._password_hash if username_ok else _DUMMY_HASH
+        target_hash = self._password_hash if username_ok else _dummy_hash()
         password_ok = _verify_password(password, target_hash)
         if not (username_ok and password_ok):
             raise InvalidCredentialsError("invalid username or password")
