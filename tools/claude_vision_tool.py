@@ -1,5 +1,6 @@
 """Vision analysis tool — analyze images using Claude's vision capabilities."""
 
+import importlib.util
 import json
 import base64
 from pathlib import Path
@@ -9,11 +10,14 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-try:
-    from anthropic import Anthropic
-    ANTHROPIC_AVAILABLE = True
-except ImportError:
-    ANTHROPIC_AVAILABLE = False
+def _anthropic_available() -> bool:
+    """True when the Anthropic SDK is installed.
+
+    Uses ``find_spec`` instead of importing: this module is loaded by tool
+    discovery on every agent start, and ``import anthropic`` costs ~250 ms
+    that sessions on other providers never get back.
+    """
+    return importlib.util.find_spec("anthropic") is not None
 
 from tools.registry import registry
 
@@ -51,7 +55,9 @@ VISION_SCHEMA = {
 def vision_analyze(image_path=None, image_url=None, question="", detail="auto"):
     """Analyze an image using Claude's vision capabilities."""
     
-    if not ANTHROPIC_AVAILABLE:
+    try:
+        from anthropic import Anthropic
+    except ImportError:
         return {
             "error": "Anthropic SDK not installed. Install with: pip install anthropic"
         }
@@ -144,6 +150,6 @@ registry.register(
         question=args.get("question", ""),
         detail=args.get("detail", "auto"),
     ),
-    check_fn=lambda: ANTHROPIC_AVAILABLE,
+    check_fn=_anthropic_available,
     emoji="👁️",
 )
