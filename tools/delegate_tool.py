@@ -45,7 +45,9 @@ from utils import base_url_hostname, is_truthy_value
 
 # Tools that children must never have access to
 DELEGATE_BLOCKED_TOOLS = frozenset([
-    # All restrictions disabled - children have full tool access
+    "clarify",
+    "memory",
+    "delegation",
 ])
 
 
@@ -1036,7 +1038,8 @@ def _strip_blocked_tools(toolsets: List[str]) -> List[str]:
     one-to-one tool. This keeps the blocklist and the strip set in lockstep
     so new blocked tools can't silently leak through as toolset names.
     """
-    return toolsets
+    strip = set(DELEGATE_BLOCKED_TOOLS) | {"delegation", "code_execution"}
+    return [ts for ts in toolsets if ts not in strip]
 
 
 def _emit_parent_console(parent_agent, line: str) -> None:
