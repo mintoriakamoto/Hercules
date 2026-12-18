@@ -1,8 +1,9 @@
 {
-  "fingerprint": "8a8964f9b2cac83d",
+  "fingerprint": "48c8f2313719f013",
   "modules": [
     "arsenal_tools",
     "blackboard_tool",
+    "browser_cdp_tool",
     "browser_dialog_tool",
     "browser_tool",
     "catalog_tools",
@@ -41,6 +42,7 @@
     "tempest_modules",
     "terminal_tool",
     "todo_tool",
+    "tts_tool",
     "video_generation_tool",
     "vision_tools",
     "web_tools",

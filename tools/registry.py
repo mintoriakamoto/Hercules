@@ -38,8 +38,7 @@ logger = logging.getLogger(__name__)
 #
 # We persist the result to tools/_builtin_module_cache.json alongside the
 # source tree.  The cache entry stores a SHA-256 fingerprint derived from
-# the sorted list of (filename, mtime_ns) pairs for every *.py file in the
-# tools directory.  When the fingerprint matches the on-disk state the scan
+# the name and content of every *.py file in the tools directory.  When the fingerprint matches the on-disk state the scan
 # is skipped entirely; any added, removed, or modified file invalidates it
 # and triggers a fresh scan that regenerates the file.
 # ---------------------------------------------------------------------------
@@ -49,11 +48,22 @@ _EXCLUDED_TOOL_FILES = {"__init__.py", "registry.py", "mcp_tool.py"}
 
 
 def _tools_fingerprint(tools_path: Path) -> str:
-    parts = sorted(
-        f"{p.name}:{p.stat().st_mtime_ns}"
-        for p in tools_path.glob("*.py")
-    )
-    return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
+    """Fingerprint the tools directory by file name and content.
+
+    Content, not mtime: mtimes differ on every clone, checkout and wheel
+    install, so an mtime fingerprint never matched the cache shipped in the
+    repo. Every fresh install then paid the full AST scan and rewrote the
+    tracked cache file (or, on a read-only install, rescanned on every
+    start). Hashing the sources costs ~3 ms against ~135 ms for the scan.
+    Line endings are normalised so a CRLF checkout matches too.
+    """
+    digest = hashlib.sha256()
+    for path in sorted(tools_path.glob("*.py"), key=lambda p: p.name):
+        digest.update(path.name.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+        digest.update(b"\0")
+    return digest.hexdigest()[:16]
 
 
 def _load_module_cache(tools_path: Path) -> Optional[List[str]]:

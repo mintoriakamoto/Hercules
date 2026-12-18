@@ -73,9 +73,14 @@ def _module_registers_tools(path: Path) -> bool:
 
 
 def regen_tool_cache() -> int:
-    files = sorted(TOOLS_DIR.glob("*.py"))
-    fingerprint_input = "|".join(f"{p.name}:{p.stat().st_mtime_ns}" for p in files)
-    fingerprint = hashlib.sha256(fingerprint_input.encode()).hexdigest()[:16]
+    # Must match tools.registry._tools_fingerprint (content-based, not mtime).
+    digest = hashlib.sha256()
+    for path in sorted(TOOLS_DIR.glob("*.py"), key=lambda p: p.name):
+        digest.update(path.name.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+        digest.update(b"\0")
+    fingerprint = digest.hexdigest()[:16]
 
     modules = [
         p.stem

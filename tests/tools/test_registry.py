@@ -912,3 +912,82 @@ class TestDeregisterAuthorization:
                 override=True,
             )
         assert reg._tools["protected"].handler({}) == "built-in"
+
+
+class TestToolDiscoveryCacheFingerprint:
+    """The fingerprint must survive a fresh clone and still catch real edits."""
+
+    def _make_tools_dir(self, tmp_path):
+        tools_dir = tmp_path / "tools"
+        tools_dir.mkdir()
+        (tools_dir / "alpha_tool.py").write_text(
+            "from tools.registry import registry\nregistry.register(name='a')\n",
+            encoding="utf-8",
+        )
+        (tools_dir / "helper.py").write_text("X = 1\n", encoding="utf-8")
+        return tools_dir
+
+    def test_fingerprint_ignores_mtime(self, tmp_path):
+        import os
+
+        from tools.registry import _tools_fingerprint
+
+        tools_dir = self._make_tools_dir(tmp_path)
+        before = _tools_fingerprint(tools_dir)
+        for path in tools_dir.glob("*.py"):
+            os.utime(path, (1_000_000_000, 1_000_000_000))
+        assert _tools_fingerprint(tools_dir) == before
+
+    def test_fingerprint_ignores_line_endings(self, tmp_path):
+        from tools.registry import _tools_fingerprint
+
+        tools_dir = self._make_tools_dir(tmp_path)
+        before = _tools_fingerprint(tools_dir)
+        helper = tools_dir / "helper.py"
+        helper.write_bytes(helper.read_bytes().replace(b"\n", b"\r\n"))
+        assert _tools_fingerprint(tools_dir) == before
+
+    def test_fingerprint_changes_on_edit_add_and_rename(self, tmp_path):
+        from tools.registry import _tools_fingerprint
+
+        tools_dir = self._make_tools_dir(tmp_path)
+        seen = {_tools_fingerprint(tools_dir)}
+        (tools_dir / "helper.py").write_text("X = 2\n", encoding="utf-8")
+        seen.add(_tools_fingerprint(tools_dir))
+        (tools_dir / "beta_tool.py").write_text("Y = 1\n", encoding="utf-8")
+        seen.add(_tools_fingerprint(tools_dir))
+        (tools_dir / "beta_tool.py").rename(tools_dir / "gamma_tool.py")
+        seen.add(_tools_fingerprint(tools_dir))
+        assert len(seen) == 4
+
+    def test_cache_hit_does_not_rewrite_cache_file(self, tmp_path):
+        import os
+
+        from tools.registry import (
+            _CACHE_FILE_NAME,
+            _load_module_cache,
+            _save_module_cache,
+        )
+
+        tools_dir = self._make_tools_dir(tmp_path)
+        _save_module_cache(tools_dir, ["alpha_tool"])
+        cache_file = tools_dir / _CACHE_FILE_NAME
+        content = cache_file.read_bytes()
+        for path in tools_dir.glob("*.py"):
+            os.utime(path, (1_000_000_000, 1_000_000_000))
+        assert _load_module_cache(tools_dir) == ["alpha_tool"]
+        assert cache_file.read_bytes() == content
+
+    def test_committed_cache_matches_source_tree(self):
+        """The cache shipped in the repo must be valid as checked out.
+
+        If this fails, run ``python scripts/regen_caches.py`` and commit the
+        result.
+        """
+        from pathlib import Path
+
+        import tools.registry as registry_module
+        from tools.registry import _load_module_cache
+
+        tools_dir = Path(registry_module.__file__).resolve().parent
+        assert _load_module_cache(tools_dir) is not None
