@@ -6380,9 +6380,12 @@ _METADATA_ADDRESSES = frozenset(
 
 def _is_blocked_probe_address(ip) -> bool:
     """True for addresses the provider probe must never reach."""
-    mapped = getattr(ip, "ipv4_mapped", None)
-    if mapped is not None:
-        ip = mapped
+    # Judge IPv6 forms that carry an IPv4 destination by that destination.
+    for attr in ("ipv4_mapped", "sixtofour"):
+        embedded = getattr(ip, attr, None)
+        if embedded is not None:
+            ip = embedded
+            break
     return (
         ip in _METADATA_ADDRESSES
         or ip.is_link_local
@@ -6392,8 +6395,11 @@ def _is_blocked_probe_address(ip) -> bool:
     )
 
 
-def _is_safe_outbound_base_url(raw: str) -> bool:
-    """Return True when the dashboard may probe this http(s) base URL.
+def _probe_base_url_problem(raw: str) -> Optional[str]:
+    """Why the dashboard may not probe this base URL, or ``None`` if it may.
+
+    Returns ``"blocked"`` for a URL that must not be requested and
+    ``"unresolvable"`` for a hostname with no DNS answer.
 
     The probe exists to validate local and self-hosted model servers (Ollama,
     llama.cpp, vLLM on ``127.0.0.1`` or a LAN address), so loopback and
@@ -6405,20 +6411,25 @@ def _is_safe_outbound_base_url(raw: str) -> bool:
     that points at a blocked address is refused too. An earlier version let
     any hostname through unchecked while blocking loopback IP literals, which
     broke the local-server case and still left metadata reachable by name.
-    A hostname that does not resolve is allowed: the probe then fails on its
-    own and reports the endpoint as unreachable.
+
+    A hostname that does not resolve is refused rather than waved through:
+    allowing it would let a DNS server fail this lookup and answer the
+    request's own lookup with a blocked address. The request still resolves
+    the name a second time, so a server that answers both lookups differently
+    is not stopped here; closing that needs the connection pinned to the
+    address checked.
     """
     try:
         parsed = urllib.parse.urlsplit((raw or "").strip())
     except Exception:
-        return False
+        return "blocked"
 
     if parsed.scheme not in ("http", "https"):
-        return False
+        return "blocked"
 
     host = parsed.hostname
     if not host:
-        return False
+        return "blocked"
 
     try:
         addresses = [ipaddress.ip_address(host)]
@@ -6426,15 +6437,24 @@ def _is_safe_outbound_base_url(raw: str) -> bool:
         try:
             infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
         except (OSError, UnicodeError):
-            return True
+            return "unresolvable"
         addresses = []
         for info in infos:
             try:
                 addresses.append(ipaddress.ip_address(info[4][0].split("%", 1)[0]))
             except ValueError:
-                return False
+                return "blocked"
+        if not addresses:
+            return "unresolvable"
 
-    return not any(_is_blocked_probe_address(ip) for ip in addresses)
+    if any(_is_blocked_probe_address(ip) for ip in addresses):
+        return "blocked"
+    return None
+
+
+def _is_safe_outbound_base_url(raw: str) -> bool:
+    """True when :func:`_probe_base_url_problem` finds nothing wrong."""
+    return _probe_base_url_problem(raw) is None
 
 
 @app.post("/api/providers/validate")
@@ -6459,7 +6479,14 @@ async def validate_provider_credential(body: EnvVarUpdate, request: Request):
     # ids the endpoint advertises (OpenAI ``/v1/models`` shape) so the GUI can
     # auto-pick a default without asking the user to type a model name.
     if key == "OPENAI_BASE_URL":
-        if not _is_safe_outbound_base_url(value):
+        problem = _probe_base_url_problem(value)
+        if problem == "unresolvable":
+            return {
+                "ok": False,
+                "reachable": False,
+                "message": "Could not resolve that host.",
+            }
+        if problem is not None:
             return {
                 "ok": False,
                 "reachable": True,

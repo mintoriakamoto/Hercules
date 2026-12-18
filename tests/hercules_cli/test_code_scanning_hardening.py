@@ -79,9 +79,25 @@ class TestProbeBaseUrlCheck:
         assert check("http://ollama.lan:11434/v1") is True
         assert check("https://api.example/v1") is True
 
-    def test_unresolvable_hostname_is_left_to_the_probe(self, check, monkeypatch):
+    def test_unresolvable_hostname_is_refused_as_unreachable(self, check, monkeypatch):
+        from hercules_cli.web_server import _probe_base_url_problem
+
         monkeypatch.setattr(socket, "getaddrinfo", _fake_getaddrinfo({}))
-        assert check("http://nowhere.example/v1") is True
+        assert check("http://nowhere.example/v1") is False
+        assert _probe_base_url_problem("http://nowhere.example/v1") == "unresolvable"
+        assert _probe_base_url_problem("http://169.254.169.254/") == "blocked"
+        assert _probe_base_url_problem("http://127.0.0.1:8000/v1") is None
+
+    def test_ipv6_forms_carrying_a_blocked_ipv4_address_are_refused(self, check):
+        assert check("http://[2002:a9fe:a9fe::1]/") is False
+        assert check("http://[::ffff:169.254.169.254]/") is False
+
+    def test_userinfo_does_not_change_which_host_is_checked(self, check, monkeypatch):
+        monkeypatch.setattr(
+            socket, "getaddrinfo", _fake_getaddrinfo({"example.com": ["93.184.216.34"]})
+        )
+        assert check("http://169.254.169.254:80@example.com/") is True
+        assert check("http://user:pw@169.254.169.254/") is False
 
 
 class TestNameValidationRejectsTrailingNewline:

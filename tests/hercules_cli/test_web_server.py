@@ -7512,6 +7512,11 @@ class TestValidateProviderCredential:
                 return _Resp()
 
         monkeypatch.setattr("httpx.Client", _Client)
+        # The endpoint resolves the host before probing; keep the test hermetic.
+        monkeypatch.setattr(
+            "socket.getaddrinfo",
+            lambda host, *a, **k: [(2, 1, 6, "", ("93.184.216.34", 0))],
+        )
 
         resp = self.client.post(
             "/api/providers/validate",
