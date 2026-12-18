@@ -361,7 +361,7 @@ def scoped_current_board(slug: str):
 # enough that kebab-case names like ``atm10-server`` or ``hercules-agent``
 # pass without fuss. Board names with display formatting (spaces, emoji)
 # live in ``board.json``; the slug is just the directory name.
-_BOARD_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9\-_]{0,63}$")
+_BOARD_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9\-_]{0,63}\Z")
 
 
 def _normalize_board_slug(slug: Optional[str]) -> Optional[str]:

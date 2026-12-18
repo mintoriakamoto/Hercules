@@ -23,6 +23,7 @@ import hashlib
 import hmac
 import inspect
 import ipaddress
+import socket
 import importlib.util
 import json
 import logging
@@ -6366,10 +6367,46 @@ def _parse_model_ids(resp: "Any") -> List[str]:
     return ids
 
 
-def _is_safe_outbound_base_url(raw: str) -> bool:
-    """Return True only for public http(s) endpoints.
+# Cloud instance-metadata endpoints. 169.254.169.254 is already covered by the
+# link-local check below; the IPv6 one sits inside the private ULA range, which
+# is otherwise allowed, so it needs naming.
+_METADATA_ADDRESSES = frozenset(
+    {
+        ipaddress.ip_address("169.254.169.254"),
+        ipaddress.ip_address("fd00:ec2::254"),
+    }
+)
 
-    Blocks localhost and non-public IP literals to reduce SSRF risk.
+
+def _is_blocked_probe_address(ip) -> bool:
+    """True for addresses the provider probe must never reach."""
+    mapped = getattr(ip, "ipv4_mapped", None)
+    if mapped is not None:
+        ip = mapped
+    return (
+        ip in _METADATA_ADDRESSES
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_unspecified
+        or (ip.is_reserved and not ip.is_loopback)
+    )
+
+
+def _is_safe_outbound_base_url(raw: str) -> bool:
+    """Return True when the dashboard may probe this http(s) base URL.
+
+    The probe exists to validate local and self-hosted model servers (Ollama,
+    llama.cpp, vLLM on ``127.0.0.1`` or a LAN address), so loopback and
+    private ranges are allowed; the caller is a token-authenticated operator.
+    What is refused is the part with no legitimate use: link-local and cloud
+    metadata addresses, multicast, unspecified and reserved ranges.
+
+    Hostnames are resolved and every resulting address is checked, so a name
+    that points at a blocked address is refused too. An earlier version let
+    any hostname through unchecked while blocking loopback IP literals, which
+    broke the local-server case and still left metadata reachable by name.
+    A hostname that does not resolve is allowed: the probe then fails on its
+    own and reports the endpoint as unreachable.
     """
     try:
         parsed = urllib.parse.urlsplit((raw or "").strip())
@@ -6383,26 +6420,21 @@ def _is_safe_outbound_base_url(raw: str) -> bool:
     if not host:
         return False
 
-    host_l = host.lower()
-    if host_l == "localhost" or host_l.endswith(".localhost"):
-        return False
-
     try:
-        ip = ipaddress.ip_address(host_l)
+        addresses = [ipaddress.ip_address(host)]
     except ValueError:
-        # Hostname (not an IP literal). Allow; DNS-level controls are out of scope here.
-        return True
+        try:
+            infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+        except (OSError, UnicodeError):
+            return True
+        addresses = []
+        for info in infos:
+            try:
+                addresses.append(ipaddress.ip_address(info[4][0].split("%", 1)[0]))
+            except ValueError:
+                return False
 
-    if (
-        ip.is_private
-        or ip.is_loopback
-        or ip.is_link_local
-        or ip.is_multicast
-        or ip.is_reserved
-        or ip.is_unspecified
-    ):
-        return False
-    return True
+    return not any(_is_blocked_probe_address(ip) for ip in addresses)
 
 
 @app.post("/api/providers/validate")
@@ -6431,7 +6463,7 @@ async def validate_provider_credential(body: EnvVarUpdate, request: Request):
             return {
                 "ok": False,
                 "reachable": True,
-                "message": "Only public http(s) base URLs are allowed.",
+                "message": "That address is not allowed as a base URL.",
             }
         url = value.rstrip("/") + "/models"
         # Send the optional API key so endpoints that require auth on

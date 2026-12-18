@@ -481,7 +481,7 @@ MAX_SKILL_CONTENT_CHARS = 100_000  # ~36k tokens at 2.75 chars/token
 MAX_SKILL_FILE_BYTES = 1_048_576  # 1 MiB per supporting file
 
 # Characters allowed in skill names (filesystem-safe, URL-friendly)
-VALID_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+VALID_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*\Z")
 
 # Subdirectories allowed for write_file/remove_file
 ALLOWED_SUBDIRS = {"references", "templates", "scripts", "assets"}
