@@ -158,7 +158,10 @@ fal = ["fal-client==1.1.1"]
 # ElevenLabs / OpenAI / MiniMax instead).
 edge-tts = ["edge-tts==7.4.2"]
 modal = ["modal==1.7.1"]
-daytona = ["daytona==2.16.0"]
+# Held on 0.x: daytona 1.0 removed daytona.common and 2.0 stopped exporting
+# CreateSandboxFromImageParams / Resources / SandboxState from the package
+# root, all of which tools/environments/daytona.py imports.
+daytona = ["daytona==0.242.0"]
 hindsight = ["hindsight-client==1.3.2"]
 # pytest held at 9.0.x: 9.2 changes monkeypatch.setattr/teardown semantics that
 # the Discord and dashboard tests rely on.

@@ -200,7 +200,7 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     ),  # aiohttp 3.14.1: CVE-2026-34993(RCE)/47265 + 34513/34518/34519/34520/34525
     # ─── Terminal backends ─────────────────────────────────────────────────
     "terminal.modal": ("modal==1.7.1",),
-    "terminal.daytona": ("daytona==2.16.0",),
+    "terminal.daytona": ("daytona==0.242.0",),
     # ─── Skills ────────────────────────────────────────────────────────────
     "skill.google_workspace": (
         "google-api-python-client==2.204.1",
