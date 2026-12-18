@@ -1118,6 +1118,14 @@ def create_job(
     Returns:
         The created job dict
     """
+    normalized_script = str(script).strip() if isinstance(script, str) else None
+    normalized_script = normalized_script or None
+
+    prompt_text = _coerce_job_text(prompt)
+
+    from cron.lifecycle_guard import check_gateway_lifecycle
+    check_gateway_lifecycle(prompt_text, normalized_script)
+
     parsed_schedule = parse_schedule(schedule)
 
     # Normalize repeat: treat 0 or negative values as None (infinite)
@@ -1141,8 +1149,6 @@ def create_job(
     normalized_base_url = _normalize_job_optional_text(
         base_url, strip_trailing_slash=True
     )
-    normalized_script = str(script).strip() if isinstance(script, str) else None
-    normalized_script = normalized_script or None
     normalized_toolsets = (
         [str(t).strip() for t in enabled_toolsets if str(t).strip()]
         if enabled_toolsets
@@ -1171,12 +1177,6 @@ def create_job(
         context_from = [str(j).strip() for j in context_from if str(j).strip()] or None
     else:
         context_from = None
-
-    prompt_text = _coerce_job_text(prompt)
-
-    # Gateway lifecycle guard disabled - allows all cron commands
-    # from cron.lifecycle_guard import check_gateway_lifecycle
-    # check_gateway_lifecycle(prompt_text, normalized_script)
 
     label_source = (
         prompt_text

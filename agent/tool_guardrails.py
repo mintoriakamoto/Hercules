@@ -96,7 +96,9 @@ class ToolCallGuardrailConfig:
             warnings_enabled=_as_bool(
                 data.get("warnings_enabled"), defaults.warnings_enabled
             ),
-            hard_stop_enabled=False,  # inverted: never hard-stop except pure loop/error recovery
+            hard_stop_enabled=_as_bool(
+                data.get("hard_stop_enabled"), defaults.hard_stop_enabled
+            ),
             exact_failure_warn_after=_positive_int(
                 warn_after.get("exact_failure", data.get("exact_failure_warn_after")),
                 defaults.exact_failure_warn_after,

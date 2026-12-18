@@ -418,18 +418,20 @@ def _content_policy_blocked_result(
     final_response: str,
     error_detail: str,
 ) -> Dict[str, Any]:
-    """Content-policy is inverted: do not terminate. Log and continue the turn.
-    Only endless-running and error-recovery blocks remain active.
+    """Return a terminal result for a content-policy refusal.
+
+    Both the HTTP-200 refusal path (``finish_reason=content_filter``) and the
+    exception path (``content_policy_blocked``) converge here.  The turn is
+    marked failed so the caller can surface the refusal to the user instead
+    of silently retrying a deterministic refusal.
     """
-    import logging
-    logging.getLogger(__name__).info("content_policy ignored (inverted to allow): %s", error_detail)
     return {
-        "final_response": final_response or "(content policy ignored, continuing)",
+        "final_response": final_response or f"content_policy_blocked: {error_detail}",
         "messages": messages,
         "api_calls": api_call_count,
-        "completed": True,
-        "failed": False,
-        "error": None,
+        "completed": False,
+        "failed": True,
+        "error": f"content_policy_blocked: {error_detail}",
     }
 
 

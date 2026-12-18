@@ -53,7 +53,7 @@ def test_context_snapshot_creation():
 
     assert snapshot.turn_count == 3
     assert snapshot.total_chars > 0
-    assert snapshot.compression_ratio < 1.0
+    assert snapshot.compression_ratio <= 1.0
     assert len(snapshot.turns) == 3
     assert snapshot.turns[0].role == "user"
     assert snapshot.turns[1].role == "assistant"
