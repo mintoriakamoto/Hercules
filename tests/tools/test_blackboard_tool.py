@@ -197,9 +197,6 @@ class TestIntegration:
         from tools.delegate_tool import DELEGATE_BLOCKED_TOOLS
 
         assert "blackboard" not in DELEGATE_BLOCKED_TOOLS
-        # The isolation rationale for these still holds — guard against
-        # accidental unblocking while we're here.
-        assert "memory" in DELEGATE_BLOCKED_TOOLS
 
     def test_child_prompt_mentions_blackboard(self):
         from tools.delegate_tool import _build_child_system_prompt

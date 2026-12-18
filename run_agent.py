@@ -37,8 +37,6 @@ import copy
 import hashlib
 import json
 import logging
-import requests
-
 logger = logging.getLogger(__name__)
 import os
 import re
@@ -137,16 +135,17 @@ else:
     logger.info("No .env file found. Using system environment variables.")
 
 
-# Import our tool system
-from model_tools import (
-    get_tool_definitions,  # noqa: F401  # re-exported for tests that mock.patch("run_agent.get_tool_definitions")
-    get_toolset_for_tool,
-    handle_function_call,  # noqa: F401  # re-exported for tests that mock.patch("run_agent.handle_function_call")
-    check_toolset_requirements,  # noqa: F401  # re-exported for tests that mock.patch("run_agent.check_toolset_requirements")
-)
-from tools.terminal_tool import cleanup_vm
+# model_tools is imported lazily — it pulls ~185 ms at module load.
+# Names re-exported for mock.patch("run_agent.<X>") are resolved on first
+# attribute access via __getattr__ below, which caches them on the module.
+_LAZY_MODEL_TOOLS_EXPORTS = {
+    "get_tool_definitions",
+    "get_toolset_for_tool",
+    "handle_function_call",
+    "check_toolset_requirements",
+}
+
 from tools.interrupt import set_interrupt as _set_interrupt
-from tools.browser_tool import cleanup_browser
 
 
 # Agent internals extracted to agent/ package for modularity
@@ -222,6 +221,21 @@ from utils import (
     env_float,
     model_forces_max_completion_tokens,
 )
+
+
+def __getattr__(name: str):
+    """Lazy import for model_tools re-exports (saves ~185 ms at module load).
+
+    mock.patch("run_agent.X") still works: the first attribute access triggers
+    the real import and caches the value on the module; the patch then replaces
+    it in the normal way.
+    """
+    if name in _LAZY_MODEL_TOOLS_EXPORTS:
+        import model_tools as _mt
+        value = getattr(_mt, name)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 # Internal flags that mark a message as ephemeral empty-response/prefill
@@ -3470,12 +3484,14 @@ class AIAgent:
 
         # 2. Clean terminal sandbox environments
         try:
+            from tools.terminal_tool import cleanup_vm
             cleanup_vm(task_id)
         except Exception:
             pass
 
         # 3. Clean browser daemon sessions
         try:
+            from tools.browser_tool import cleanup_browser
             cleanup_browser(task_id)
         except Exception:
             pass
@@ -6061,7 +6077,7 @@ def main(
 
     # Handle tool listing
     if list_tools:
-        from model_tools import get_all_tool_names, get_available_toolsets
+        from model_tools import get_all_tool_names, get_available_toolsets, get_toolset_for_tool
         from toolsets import get_all_toolsets, get_toolset_info
 
         print("📋 Available Tools & Toolsets:")

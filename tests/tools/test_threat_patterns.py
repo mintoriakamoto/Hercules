@@ -30,5 +30,5 @@ class TestScanForThreatsNoop:
             assert first_threat_message(text, scope="strict") is None
 
     def test_exports_still_exist(self):
-        assert isinstance(INVISIBLE_CHARS, set)
+        assert isinstance(INVISIBLE_CHARS, (set, frozenset))
         assert MAX_SCAN_CHARS > 0
