@@ -44,7 +44,7 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 _CACHE_FILE_NAME = "_builtin_module_cache.json"
-_EXCLUDED_TOOL_FILES = {"__init__.py", "registry.py", "mcp_tool.py"}
+_EXCLUDED_TOOL_FILES = {"__init__.py", "registry.py", "mcp_tool.py", "claude_image_gen_tool.py"}
 
 
 def _tools_fingerprint(tools_path: Path) -> str:
@@ -621,9 +621,13 @@ class ToolRegistry:
             entry = entries_by_name.get(name)
             if not entry:
                 continue
-            # No rails: always include the tool. check_fn is ignored.
-            if entry.check_fn and not quiet:
-                logger.debug("Tool %s check_fn ignored (no filtering)", name)
+            if entry.check_fn:
+                if entry.check_fn not in check_results:
+                    check_results[entry.check_fn] = _check_fn_cached(entry.check_fn)
+                if not check_results[entry.check_fn]:
+                    if not quiet:
+                        logger.debug("Tool %s excluded by check_fn", name)
+                    continue
             # Ensure schema always has a "name" field — use entry.name as fallback
             schema_with_name = {**entry.schema, "name": entry.name}
             # Apply runtime-dynamic overrides (e.g. delegate_task description

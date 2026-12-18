@@ -30,7 +30,8 @@ TOOLS_DIR = REPO_ROOT / "tools"
 SKILLS_DIR = REPO_ROOT / "skills"
 MODULE_CACHE = TOOLS_DIR / "_builtin_module_cache.json"
 SKILL_INDEX = SKILLS_DIR / "index-cache" / "bundled_skills.json"
-EXCLUDED_TOOLS = {"__init__.py", "registry.py", "mcp_tool.py"}
+# Must match tools.registry._EXCLUDED_TOOL_FILES.
+EXCLUDED_TOOLS = {"__init__.py", "registry.py", "mcp_tool.py", "claude_image_gen_tool.py"}
 SKILL_SUPPORT_DIRS = {"references", "examples", "templates", "docs", "assets", ".curator_backups"}
 
 

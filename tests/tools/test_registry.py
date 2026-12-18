@@ -367,10 +367,11 @@ class TestCheckFnExceptionHandling:
 class TestBuiltinDiscovery:
     def test_discovers_all_real_self_registering_builtin_tool_modules(self):
         tools_dir = Path(__file__).resolve().parents[2] / "tools"
+        from tools.registry import _EXCLUDED_TOOL_FILES
         expected = [
             f"tools.{path.stem}"
             for path in sorted(tools_dir.glob("*.py"))
-            if path.name not in {"__init__.py", "registry.py", "mcp_tool.py"}
+            if path.name not in _EXCLUDED_TOOL_FILES
             and _module_registers_tools(path)
         ]
 

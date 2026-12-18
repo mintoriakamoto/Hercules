@@ -13,6 +13,10 @@ import json
 
 import pytest
 
+from tools.registry import discover_builtin_tools
+
+discover_builtin_tools()
+
 
 # ---------------------------------------------------------------------------
 # Gating
