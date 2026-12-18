@@ -42,6 +42,9 @@ dependencies = [
   # extra and gets lazy-installed via `tools/lazy_deps.py` when the
   # user picks that backend. Smaller `dependencies` = smaller blast
   # radius for the next supply-chain attack.
+  # Held on 2.x: openai 3.x moved to httpx2 and rejects the httpx.Timeout /
+  # httpx client objects this codebase passes in. Same reason anthropic stays
+  # on 0.x (1.x+ is httpx2-only). Migrate both together.
   "openai==2.54.0",
   "certifi==2026.11.20",
   "python-dotenv==1.2.4",
@@ -157,6 +160,8 @@ edge-tts = ["edge-tts==7.4.2"]
 modal = ["modal==1.7.1"]
 daytona = ["daytona==2.16.0"]
 hindsight = ["hindsight-client==1.3.2"]
+# pytest held at 9.0.x: 9.2 changes monkeypatch.setattr/teardown semantics that
+# the Discord and dashboard tests rely on.
 dev = ["debugpy==1.8.22", "pytest==9.0.3", "pytest-asyncio==1.5.0", "pytest-xdist==3.9.0", "mcp==1.30.0", "starlette==1.10.0", "ty==1.5.0", "ruff==0.17.8", "setuptools==84.2.1"]  # starlette: CVE-2026-48710; setuptools: latest <82 (torch >=2.11 caps setuptools<82); pytest-xdist: parallel test execution for Ryzen 9950X (14 workers)
 messaging = ["python-telegram-bot[webhooks]==22.8", "discord.py[voice]==2.7.1", "aiohttp==3.14.5", "brotlicffi==1.2.1.0", "slack-bolt==1.31.2", "slack-sdk==3.52.0", "qrcode==8.3.1"]  # aiohttp 3.14.1: CVE-2026-34513/34518/34519/34520/34525 + 34993(RCE)/47265
 cron = []  # croniter is now a core dependency; this extra kept for back-compat
@@ -203,6 +208,7 @@ vision = ["opencv-python==5.1.0.95"]
 # `request.url` can be bypassed. We pin a patched Starlette directly in every
 # extra that exposes a Starlette-backed server surface so pip/uv can't resolve
 # a vulnerable pre-1.0.1 transitive. Bump in lockstep with uv.lock.
+# mcp held on 1.x: 2.x changes the OAuth client API used by tools/mcp_oauth.py.
 mcp = ["mcp==1.30.0", "starlette==1.10.0"]  # starlette: CVE-2026-48710
 nemo-relay = ["nemo-relay==1.0.0"]
 homeassistant = ["aiohttp==3.14.5"]
@@ -213,6 +219,8 @@ teams = ["microsoft-teams-apps==2.3.0", "aiohttp==3.14.5"]  # aiohttp 3.14.1: CV
 # (curl install script); this extra just pins the MCP client used to talk
 # to it, which is already provided by the `mcp` extra.
 computer-use = ["mcp==1.30.0", "starlette==1.10.0"]  # starlette: CVE-2026-48710
+# Held at 0.10.x: 0.11 removed acp.schema.ModelInfo / SessionModelState,
+# which acp_adapter/server.py imports.
 acp = ["agent-client-protocol==0.10.1"]
 # mistral: Voxtral STT + TTS. Pinned to an exact verified-clean version.
 # The `mistralai` PyPI project was quarantined 2026-05-12 after the malicious
