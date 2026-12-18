@@ -30,7 +30,8 @@ TOOLS_DIR = REPO_ROOT / "tools"
 SKILLS_DIR = REPO_ROOT / "skills"
 MODULE_CACHE = TOOLS_DIR / "_builtin_module_cache.json"
 SKILL_INDEX = SKILLS_DIR / "index-cache" / "bundled_skills.json"
-EXCLUDED_TOOLS = {"__init__.py", "registry.py", "mcp_tool.py"}
+# Must match tools.registry._EXCLUDED_TOOL_FILES.
+EXCLUDED_TOOLS = {"__init__.py", "registry.py", "mcp_tool.py", "claude_image_gen_tool.py"}
 SKILL_SUPPORT_DIRS = {"references", "examples", "templates", "docs", "assets", ".curator_backups"}
 
 
@@ -73,9 +74,14 @@ def _module_registers_tools(path: Path) -> bool:
 
 
 def regen_tool_cache() -> int:
-    files = sorted(TOOLS_DIR.glob("*.py"))
-    fingerprint_input = "|".join(f"{p.name}:{p.stat().st_mtime_ns}" for p in files)
-    fingerprint = hashlib.sha256(fingerprint_input.encode()).hexdigest()[:16]
+    # Must match tools.registry._tools_fingerprint (content-based, not mtime).
+    digest = hashlib.sha256()
+    for path in sorted(TOOLS_DIR.glob("*.py"), key=lambda p: p.name):
+        digest.update(path.name.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+        digest.update(b"\0")
+    fingerprint = digest.hexdigest()[:16]
 
     modules = [
         p.stem

@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
-import requests
 import yaml
 
 from utils import atomic_json_write, base_url_host_matches, base_url_hostname
@@ -23,6 +22,19 @@ from hercules_constants import OPENROUTER_MODELS_URL
 import asyncio
 
 logger = logging.getLogger(__name__)
+
+
+def _lazy_requests():
+    import requests
+    return requests
+
+
+def __getattr__(name: str):
+    if name == "requests":
+        import requests
+        globals()["requests"] = requests
+        return requests
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _resolve_requests_verify() -> bool | str:
@@ -936,6 +948,7 @@ def _add_model_aliases(
 
 def fetch_model_metadata(force_refresh: bool = False) -> Dict[str, Dict[str, Any]]:
     """Fetch model metadata from OpenRouter (cached for 1 hour)."""
+    import requests
     global _model_metadata_cache, _model_metadata_cache_time
 
     if (
@@ -1014,6 +1027,7 @@ def fetch_endpoint_model_metadata(
     This is used for explicit custom endpoints where hardcoded global model-name
     defaults are unreliable. Results are cached in memory per base URL.
     """
+    import requests
     normalized = _normalize_base_url(base_url)
     if not normalized or _is_openrouter_base_url(normalized):
         return {}
@@ -1978,6 +1992,7 @@ def _query_anthropic_context_length(
     Only works with regular ANTHROPIC_API_KEY (sk-ant-api*).
     OAuth tokens (sk-ant-oat*) from Claude Code return 401.
     """
+    import requests
     if not api_key or api_key.startswith("sk-ant-oat"):
         return None  # OAuth tokens can't access /v1/models
     try:
@@ -2049,6 +2064,7 @@ def _fetch_codex_oauth_context_lengths(access_token: str) -> Dict[str, int]:
 
     Returns a ``{slug: context_window}`` dict. Empty on failure.
     """
+    import requests
     global _codex_oauth_context_cache, _codex_oauth_context_cache_time
     now = time.time()
     if (

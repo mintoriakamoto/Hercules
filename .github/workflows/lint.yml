@@ -42,7 +42,9 @@ jobs:
       - name: Install ruff + ty
         uses: ./.github/actions/retry
         with:
-          command: uv tool install ruff && uv tool install ty
+          # Keep in sync with the `dev` extra in pyproject.toml. Unpinned installs
+          # made lint results change whenever ruff or ty published a release.
+          command: uv tool install ruff==0.17.8 && uv tool install ty==1.5.0
 
       - name: Determine base ref
         id: base
@@ -131,7 +133,8 @@ jobs:
       - name: Install ruff
         uses: ./.github/actions/retry
         with:
-          command: uv tool install ruff
+          # Keep in sync with the `dev` extra in pyproject.toml.
+          command: uv tool install ruff==0.17.8
 
       - name: ruff check .
         # No --exit-zero, no || true. Exit code propagates to the job,

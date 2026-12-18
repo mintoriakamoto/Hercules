@@ -8115,7 +8115,9 @@ def _verify_core_dependencies_installed(
             applicable.append(name)
             continue
         try:
-            if marker.evaluate():  # type: ignore[union-attr]
+            # Pass sys_platform explicitly: packaging >= 26.1 caches the default
+            # environment after the first evaluation.
+            if marker.evaluate({"sys_platform": sys.platform}):  # type: ignore[union-attr]
                 applicable.append(name)
         except Exception:
             applicable.append(name)

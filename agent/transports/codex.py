@@ -243,7 +243,7 @@ class ResponsesApiTransport(ProviderTransport):
         # eagerly call ``_make_tools(tools)`` which does ``for tool in tools``
         # without a None guard, so passing ``tools=None`` raises
         # ``TypeError: 'NoneType' object is not iterable`` before any HTTP
-        # request is issued (openai==2.24.0).  Reported for the
+        # request is issued (first seen on openai 2.24.0).  Reported for the
         # ``openai-codex`` / ``gpt-5.5`` combo on chatgpt.com/backend-api/codex
         # (#32892) when the agent runs without external tools registered.
         kwargs = {

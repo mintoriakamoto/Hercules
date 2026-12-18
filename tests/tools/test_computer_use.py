@@ -1519,8 +1519,8 @@ class TestLazyMcpInstall:
         from tools import lazy_deps
 
         assert lazy_deps.feature_specs("tool.computer_use") == (
-            "mcp==1.26.0",
-            "starlette==1.0.1",
+            "mcp==1.30.0",
+            "starlette==1.10.0",
         )
 
     def test_start_lazy_installs_mcp(self):
@@ -1543,7 +1543,7 @@ class TestLazyMcpInstall:
         from tools.lazy_deps import FeatureUnavailable
 
         unavailable = FeatureUnavailable(
-            "tool.computer_use", ("mcp==1.26.0",), "lazy installs disabled"
+            "tool.computer_use", ("mcp==1.30.0",), "lazy installs disabled"
         )
         with (
             patch.object(cua_backend, "_maybe_nudge_update"),
