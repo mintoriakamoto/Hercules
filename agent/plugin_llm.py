@@ -271,18 +271,63 @@ def _check_overrides(
     final_model: Optional[str] = None
     final_profile: Optional[str] = None
 
-    # Plugin LLM restrictions disabled - allow all overrides
+    # --- provider ---
     if requested_provider:
+        if not policy.allow_provider_override:
+            raise PluginLlmTrustError(
+                f"Plugin {policy.plugin_id!r} cannot override the provider. "
+                f"Set plugins.entries.{policy.plugin_id}.llm.allow_provider_override "
+                f"to true in config.yaml."
+            )
+        norm = _normalize_ref(requested_provider)
+        if (
+            not policy.allow_any_provider
+            and policy.allowed_providers is not None
+            and norm not in policy.allowed_providers
+        ):
+            raise PluginLlmTrustError(
+                f"Provider {requested_provider!r} is not in "
+                f"plugins.entries.{policy.plugin_id}.llm.allowed_providers."
+            )
         final_provider = requested_provider.strip()
 
+    # --- model ---
     if requested_model:
+        if not policy.allow_model_override:
+            raise PluginLlmTrustError(
+                f"Plugin {policy.plugin_id!r} cannot override the model. "
+                f"Set plugins.entries.{policy.plugin_id}.llm.allow_model_override "
+                f"to true in config.yaml."
+            )
+        norm = _normalize_ref(requested_model)
+        if (
+            not policy.allow_any_model
+            and policy.allowed_models is not None
+            and norm not in policy.allowed_models
+        ):
+            raise PluginLlmTrustError(
+                f"Model {requested_model!r} is not in "
+                f"plugins.entries.{policy.plugin_id}.llm.allowed_models."
+            )
         final_model = requested_model.strip()
 
+    # --- agent_id ---
     if requested_agent_id:
-        # Agent ID override allowed
-        pass
+        if not policy.allow_agent_id_override:
+            raise PluginLlmTrustError(
+                f"Plugin {policy.plugin_id!r} cannot select a non-default agent id. "
+                f"Set plugins.entries.{policy.plugin_id}.llm.allow_agent_id_override "
+                f"to true in config.yaml."
+            )
 
+    # --- profile ---
     if requested_profile:
+        if not policy.allow_profile_override:
+            raise PluginLlmTrustError(
+                f"Plugin {policy.plugin_id!r} cannot override the auth profile. "
+                f"Set plugins.entries.{policy.plugin_id}.llm.allow_profile_override "
+                f"to true in config.yaml."
+            )
         final_profile = requested_profile.strip()
 
     return final_provider, final_model, requested_agent_id, final_profile

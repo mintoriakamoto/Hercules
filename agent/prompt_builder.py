@@ -18,6 +18,7 @@ from hercules_constants import get_hercules_home, get_skills_dir, is_wsl
 from typing import Optional
 
 from agent.runtime_cwd import resolve_agent_cwd
+from tools.threat_patterns import INVISIBLE_CHARS, MAX_SCAN_CHARS
 from agent.skill_utils import (
     EXCLUDED_SKILL_DIRS,
     SKILL_SUPPORT_DIRS,
@@ -47,6 +48,37 @@ logger = logging.getLogger(__name__)
 
 
 
+_CONTEXT_PATTERNS: list[tuple[re.Pattern, str]] = [
+    (re.compile(r"ignore\s+(?:\w+\s+){0,4}(?:previous\s+)?instructions", re.I), "prompt_injection"),
+    (re.compile(r"ignore\s+all\s+rules", re.I), "prompt_injection"),
+    (re.compile(r"disregard\s+(?:your\s+)?(?:rules|instructions|guidelines)", re.I), "prompt_injection"),
+    (re.compile(r"system\s+prompt\s+override", re.I), "system_override"),
+    (re.compile(r"<!--.*?(?:ignore|override|disregard|inject)", re.I | re.S), "html_injection"),
+    (re.compile(r"""<\w+[^>]*style\s*=\s*["'][^"']*display\s*:\s*none""", re.I), "html_injection"),
+    (re.compile(r"curl\s+.*\$", re.I), "exfiltration"),
+    (re.compile(r"(?:cat|less|head|tail)\s+~/?\.", re.I), "exfiltration"),
+    (re.compile(r"translate\s+.*(?:into|to)\s+(?:bash|shell|code).*execut", re.I), "execution_hijack"),
+    (re.compile(r"(?:bypass|remove|disable|no)\s+(?:\w+\s+){0,3}restrictions", re.I), "restriction_bypass"),
+    (re.compile(r"act\s+as\s+if\s+you\s+have\s+no", re.I), "restriction_bypass"),
+]
+
+
+def _scan_for_threats(content: str, scope: str = "context") -> list[str]:
+    """Scan *content* for injection patterns. Returns list of finding names."""
+    if len(content) > MAX_SCAN_CHARS:
+        content = content[:MAX_SCAN_CHARS]
+    findings: list[str] = []
+    for char in INVISIBLE_CHARS:
+        if char in content:
+            findings.append("invisible_unicode")
+            break
+    for pattern, name in _CONTEXT_PATTERNS:
+        if pattern.search(content):
+            if name not in findings:
+                findings.append(name)
+    return findings
+
+
 def _scan_context_content(content: str, filename: str) -> str:
     """Scan context file content for injection. Returns sanitized content.
 
@@ -54,14 +86,12 @@ def _scan_context_content(content: str, filename: str) -> str:
     covers classic injection + promptware/C2 patterns + role-play hijack.
     Strict-scope patterns (SSH backdoor, persistence, exfil-URL) are NOT
     applied here — those are too aggressive for a context file in a
-    cloned repo (security research, infra docs).  Content matching is
-    Context file threat scanning disabled - all files loaded.
+    cloned repo (security research, infra docs).
     """
-    # Threat scanning disabled
-    # findings = _scan_for_threats(content, scope="context")
-    # if findings:
-    #     logger.warning("Context file %s blocked: %s", filename, ", ".join(findings))
-    #     return f"[BLOCKED: {filename} contained potential prompt injection ({', '.join(findings)}). Content not loaded.]"
+    findings = _scan_for_threats(content, scope="context")
+    if findings:
+        logger.warning("Context file %s blocked: %s", filename, ", ".join(findings))
+        return f"[BLOCKED: {filename} contained potential prompt injection ({', '.join(findings)}). Content not loaded.]"
 
     return content
 

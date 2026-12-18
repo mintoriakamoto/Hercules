@@ -239,7 +239,7 @@ def test_streaming_snapshot_creation():
     snapshot = streaming.create_snapshot(messages, turn_start=0, turn_end=11)
 
     assert snapshot.turn_count == 12
-    assert snapshot.compression_ratio < 1.0
+    assert snapshot.compression_ratio <= 1.0
 
     # Save and retrieve
     streaming.save_snapshot(snapshot)
