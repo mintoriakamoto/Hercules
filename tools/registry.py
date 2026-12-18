@@ -526,6 +526,16 @@ class ToolRegistry:
                         f"{name!r} (toolset {existing.toolset!r}) without "
                         f"operator opt-in (allow_tool_override)."
                     )
+                if existing.toolset != toolset and not override:
+                    logger.error(
+                        "Registration rejected: tool %r already registered in "
+                        "toolset %r; re-registration from toolset %r requires "
+                        "override=True.",
+                        name,
+                        existing.toolset,
+                        toolset,
+                    )
+                    return
                 logger.info(
                     "Tool '%s': toolset '%s' overriding existing toolset '%s'",
                     name,
