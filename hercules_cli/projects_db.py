@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS discovered_repos (
 # separator. Strict enough to stop traversal and path separators, loose enough
 # for kebab-case names like ``hercules-agent``. Display formatting (spaces,
 # emoji, capitalisation) lives in ``name``; the slug is just a stable handle.
-_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9\-_]{0,63}$")
+_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9\-_]{0,63}\Z")
 
 
 def _slugify(name: str) -> str:

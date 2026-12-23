@@ -23,6 +23,7 @@ import hashlib
 import hmac
 import inspect
 import ipaddress
+import socket
 import importlib.util
 import json
 import logging
@@ -6366,43 +6367,94 @@ def _parse_model_ids(resp: "Any") -> List[str]:
     return ids
 
 
-def _is_safe_outbound_base_url(raw: str) -> bool:
-    """Return True only for public http(s) endpoints.
+# Cloud instance-metadata endpoints. 169.254.169.254 is already covered by the
+# link-local check below; the IPv6 one sits inside the private ULA range, which
+# is otherwise allowed, so it needs naming.
+_METADATA_ADDRESSES = frozenset(
+    {
+        ipaddress.ip_address("169.254.169.254"),
+        ipaddress.ip_address("fd00:ec2::254"),
+    }
+)
 
-    Blocks localhost and non-public IP literals to reduce SSRF risk.
+
+def _is_blocked_probe_address(ip) -> bool:
+    """True for addresses the provider probe must never reach."""
+    # Judge IPv6 forms that carry an IPv4 destination by that destination.
+    for attr in ("ipv4_mapped", "sixtofour"):
+        embedded = getattr(ip, attr, None)
+        if embedded is not None:
+            ip = embedded
+            break
+    return (
+        ip in _METADATA_ADDRESSES
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_unspecified
+        or (ip.is_reserved and not ip.is_loopback)
+    )
+
+
+def _probe_base_url_problem(raw: str) -> Optional[str]:
+    """Why the dashboard may not probe this base URL, or ``None`` if it may.
+
+    Returns ``"blocked"`` for a URL that must not be requested and
+    ``"unresolvable"`` for a hostname with no DNS answer.
+
+    The probe exists to validate local and self-hosted model servers (Ollama,
+    llama.cpp, vLLM on ``127.0.0.1`` or a LAN address), so loopback and
+    private ranges are allowed; the caller is a token-authenticated operator.
+    What is refused is the part with no legitimate use: link-local and cloud
+    metadata addresses, multicast, unspecified and reserved ranges.
+
+    Hostnames are resolved and every resulting address is checked, so a name
+    that points at a blocked address is refused too. An earlier version let
+    any hostname through unchecked while blocking loopback IP literals, which
+    broke the local-server case and still left metadata reachable by name.
+
+    A hostname that does not resolve is refused rather than waved through:
+    allowing it would let a DNS server fail this lookup and answer the
+    request's own lookup with a blocked address. The request still resolves
+    the name a second time, so a server that answers both lookups differently
+    is not stopped here; closing that needs the connection pinned to the
+    address checked.
     """
     try:
         parsed = urllib.parse.urlsplit((raw or "").strip())
     except Exception:
-        return False
+        return "blocked"
 
     if parsed.scheme not in ("http", "https"):
-        return False
+        return "blocked"
 
     host = parsed.hostname
     if not host:
-        return False
-
-    host_l = host.lower()
-    if host_l == "localhost" or host_l.endswith(".localhost"):
-        return False
+        return "blocked"
 
     try:
-        ip = ipaddress.ip_address(host_l)
+        addresses = [ipaddress.ip_address(host)]
     except ValueError:
-        # Hostname (not an IP literal). Allow; DNS-level controls are out of scope here.
-        return True
+        try:
+            infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+        except (OSError, UnicodeError):
+            return "unresolvable"
+        addresses = []
+        for info in infos:
+            try:
+                addresses.append(ipaddress.ip_address(info[4][0].split("%", 1)[0]))
+            except ValueError:
+                return "blocked"
+        if not addresses:
+            return "unresolvable"
 
-    if (
-        ip.is_private
-        or ip.is_loopback
-        or ip.is_link_local
-        or ip.is_multicast
-        or ip.is_reserved
-        or ip.is_unspecified
-    ):
-        return False
-    return True
+    if any(_is_blocked_probe_address(ip) for ip in addresses):
+        return "blocked"
+    return None
+
+
+def _is_safe_outbound_base_url(raw: str) -> bool:
+    """True when :func:`_probe_base_url_problem` finds nothing wrong."""
+    return _probe_base_url_problem(raw) is None
 
 
 @app.post("/api/providers/validate")
@@ -6427,11 +6479,18 @@ async def validate_provider_credential(body: EnvVarUpdate, request: Request):
     # ids the endpoint advertises (OpenAI ``/v1/models`` shape) so the GUI can
     # auto-pick a default without asking the user to type a model name.
     if key == "OPENAI_BASE_URL":
-        if not _is_safe_outbound_base_url(value):
+        problem = _probe_base_url_problem(value)
+        if problem == "unresolvable":
+            return {
+                "ok": False,
+                "reachable": False,
+                "message": "Could not resolve that host.",
+            }
+        if problem is not None:
             return {
                 "ok": False,
                 "reachable": True,
-                "message": "Only public http(s) base URLs are allowed.",
+                "message": "That address is not allowed as a base URL.",
             }
         url = value.rstrip("/") + "/models"
         # Send the optional API key so endpoints that require auth on
