@@ -1174,9 +1174,9 @@ def create_job(
 
     prompt_text = _coerce_job_text(prompt)
 
-    # Gateway lifecycle guard disabled - allows all cron commands
-    # from cron.lifecycle_guard import check_gateway_lifecycle
-    # check_gateway_lifecycle(prompt_text, normalized_script)
+    from cron.lifecycle_guard import check_gateway_lifecycle
+
+    check_gateway_lifecycle(prompt_text, normalized_script)
 
     label_source = (
         prompt_text
