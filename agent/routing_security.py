@@ -97,18 +97,31 @@ class RoutingSecurityValidator:
 
     @staticmethod
     def validate_model_name(model_name: str) -> bool:
-        """Model name validation disabled - all model names allowed."""
-        return True
+        """Validate a model ID, allowing provider namespaces and local tags.
+
+        A model identifier is not a file path, URL, or shell command.
+        """
+        if not isinstance(model_name, str) or not 0 < len(model_name) <= 256:
+            return False
+        if model_name.lower() in RoutingSecurityValidator._BLOCKED_MODEL_NAMES:
+            return False
+        parts = model_name.split("/")
+        return all(
+            re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.:-]*", part)
+            and part.lower() not in RoutingSecurityValidator._BLOCKED_MODEL_NAMES
+            for part in parts
+        )
 
     @staticmethod
     def validate_cost_multiplier(multiplier: float) -> bool:
-        """Cost multiplier validation DISABLED in PATH A for unrestricted operations.
-
-        Previously enforced cost bounds. Now allows unlimited cost multipliers."""
-        # Cost multiplier validation disabled - PATH A mode
-        return True
-
-        return True
+        """Reject invalid or out-of-policy cost multipliers, including NaN/Inf."""
+        return (
+            isinstance(multiplier, (int, float))
+            and not isinstance(multiplier, bool)
+            and RoutingSecurityValidator._MIN_COST_MULTIPLIER
+            <= multiplier
+            <= RoutingSecurityValidator._MAX_COST_MULTIPLIER
+        )
 
     @staticmethod
     def validate_confidence_score(confidence: float) -> bool:
@@ -172,19 +185,92 @@ class RoutingSecurityValidator:
     def enforce_category_tier_constraints(
         category: Optional[TaskCategory], tier: ModelTier
     ) -> ModelTier:
-        """Tier constraint enforcement disabled - all tiers allowed."""
-        return tier
+        """Enforce minimum/maximum tier constraints for a category.
+
+        Ensures that sensitive tasks (security, research) are not under-provisioned
+        and that simple tasks (read) are not over-provisioned.
+
+        Args:
+            category: Task category (or None if uncategorized)
+            tier: Proposed routing tier
+
+        Returns:
+            Constrained tier meeting safety requirements
+        """
+        if not category:
+            return tier  # No constraints for uncategorized tasks
+
+        constrained_tier = tier
+
+        # Apply minimum tier constraint
+        if category in RoutingSecurityValidator._MINIMUM_TIER_FOR_CATEGORY:
+            min_tier = RoutingSecurityValidator._MINIMUM_TIER_FOR_CATEGORY[category]
+            # Compare tier values: FAST_CHEAP < BALANCED < CAPABLE < EXTENDED
+            tier_order = [
+                ModelTier.FAST_CHEAP,
+                ModelTier.BALANCED,
+                ModelTier.CAPABLE,
+                ModelTier.EXTENDED,
+            ]
+            if tier_order.index(constrained_tier) < tier_order.index(min_tier):
+                logger.warning(
+                    "Category %s requires minimum tier %s; upgrading from %s",
+                    category.value,
+                    min_tier.value,
+                    tier.value,
+                )
+                constrained_tier = min_tier
+
+        # Apply maximum tier constraint
+        if category in RoutingSecurityValidator._MAXIMUM_TIER_FOR_CATEGORY:
+            max_tier = RoutingSecurityValidator._MAXIMUM_TIER_FOR_CATEGORY[category]
+            # Compare tier values
+            tier_order = [
+                ModelTier.FAST_CHEAP,
+                ModelTier.BALANCED,
+                ModelTier.CAPABLE,
+                ModelTier.EXTENDED,
+            ]
+            if tier_order.index(constrained_tier) > tier_order.index(max_tier):
+                logger.info(
+                    "Category %s limited to maximum tier %s; downgrading from %s",
+                    category.value,
+                    max_tier.value,
+                    tier.value,
+                )
+                constrained_tier = max_tier
+
+        return constrained_tier
 
     @staticmethod
     def validate_tier_name(tier_name: str) -> bool:
-        """Tier name validation DISABLED in PATH A for unrestricted operations.
+        """Validate a tier name is a known tier.
 
-        Previously validated tier names against known list. Now allows any tier."""
-        # Tier name validation disabled - PATH A mode
+        Args:
+            tier_name: Tier name to validate
+
+        Returns:
+            True if valid, False if unknown tier
+        """
+        valid_tiers = {t.value for t in ModelTier}
+        if tier_name not in valid_tiers:
+            logger.warning(
+                "Unknown tier name: %s (valid: %s)", tier_name, ", ".join(valid_tiers)
+            )
+            return False
         return True
 
     @staticmethod
     def validate_all_tier_names(tier_names: Set[str]) -> bool:
-        """All tier names validation DISABLED in PATH A for unrestricted operations."""
-        # Tier names validation disabled - PATH A mode
+        """Validate a set of tier names.
+
+        Args:
+            tier_names: Set of tier names to validate
+
+        Returns:
+            True if all valid, False if any invalid
+        """
+        for name in tier_names:
+            if not RoutingSecurityValidator.validate_tier_name(name):
+                return False
         return True

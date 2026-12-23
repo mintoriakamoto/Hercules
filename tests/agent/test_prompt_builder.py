@@ -778,12 +778,13 @@ class TestBuildContextFilesPrompt:
         assert "Hercules project rules" in result
         assert "Agent guidelines" not in result
 
-    def test_agents_md_beats_claude_md(self, tmp_path):
+    def test_claude_md_beats_agents_md(self, tmp_path):
+        """The documented priority selects one context source, not both."""
         (tmp_path / "AGENTS.md").write_text("Agent guidelines here.")
         (tmp_path / "CLAUDE.md").write_text("Claude guidelines here.")
         result = build_context_files_prompt(cwd=str(tmp_path))
-        assert "Agent guidelines" in result
-        assert "Claude guidelines" not in result
+        assert "Claude guidelines" in result
+        assert "Agent guidelines" not in result
 
     def test_claude_md_beats_cursorrules(self, tmp_path):
         (tmp_path / "CLAUDE.md").write_text("Claude guidelines here.")
