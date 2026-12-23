@@ -618,3 +618,28 @@ class TestPerToolThresholds:
             assert val == 100_000
         except ImportError:
             pytest.skip("file_tools not importable in test env")
+
+
+def test_turn_budget_does_not_spill_short_results_or_grow_context():
+    """When short results collectively exceed the limit, persistence cannot help."""
+    env = MagicMock()
+    env.execute.return_value = {"output": "", "returncode": 0}
+    msgs = [
+        {"role": "tool", "tool_call_id": f"t{i}", "content": "x" * 1_000}
+        for i in range(201)
+    ]
+    original = [m["content"] for m in msgs]
+    enforce_turn_budget(msgs, env=env, config=BudgetConfig(turn_budget=200_000))
+    assert [m["content"] for m in msgs] == original
+    env.execute.assert_not_called()
+
+
+def test_turn_budget_retains_inline_result_if_preview_envelope_grows():
+    env = MagicMock()
+    env.execute.return_value = {"output": "", "returncode": 0}
+    msgs = [{"role": "tool", "tool_call_id": "one", "content": "a" * 1_501}]
+    original = msgs[0]["content"]
+    enforce_turn_budget(
+        msgs, env=env, config=BudgetConfig(turn_budget=1_000, preview_size=1_500)
+    )
+    assert msgs[0]["content"] == original

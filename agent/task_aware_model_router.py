@@ -376,12 +376,12 @@ class TaskAwareModelRouter:
                 complexity.value,
             )
 
-        # Security constraints disabled - allow any tier for any category
-        # from agent.routing_security import RoutingSecurityValidator
-        # original_tier = tier
-        # tier = RoutingSecurityValidator.enforce_category_tier_constraints(category, tier)
-        # if tier != original_tier:
-        #     reasoning += f" (security constraint: {original_tier.value} → {tier.value})"
+        from agent.routing_security import RoutingSecurityValidator
+
+        original_tier = tier
+        tier = RoutingSecurityValidator.enforce_category_tier_constraints(category, tier)
+        if tier != original_tier:
+            reasoning += f" (tier constraint: {original_tier.value} → {tier.value})"
 
         # Select specific model from tier if available
         recommended_model = self._select_model_from_tier(tier)
@@ -445,21 +445,20 @@ class TaskAwareModelRouter:
         In production, this would prefer based on availability, cost, and user config.
         For now, returns the first available model in the tier.
         """
-        # Model name validation disabled
-        # from agent.routing_security import RoutingSecurityValidator
+        from agent.routing_security import RoutingSecurityValidator
 
         models = self.model_tier_mapping.get(tier, [])
         if models:
-            # Find first available model (validation disabled)
             for model in models:
-                # Always accept model names without validation
-                logger.debug(
-                    "Model selected from tier: tier=%s, model=%s, available=%d",
-                    tier.value,
-                    model,
-                    len(models),
-                )
-                return model
+                if RoutingSecurityValidator.validate_model_name(model):
+                    logger.debug(
+                        "Model selected from tier: tier=%s, model=%s, available=%d",
+                        tier.value,
+                        model,
+                        len(models),
+                    )
+                    return model
+                logger.warning("Skipping invalid model ID in tier %s", tier.value)
 
             # If no valid models found, log warning
             logger.error(

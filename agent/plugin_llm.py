@@ -199,6 +199,13 @@ def _coerce_allowlist(raw: Any) -> tuple[Optional[frozenset], bool]:
     return frozenset(), allow_any
 
 
+def _explicit_opt_in(value: Any) -> bool:
+    """Accept explicit boolean or recognized true-string settings only."""
+    from utils import is_truthy_value
+
+    return isinstance(value, (bool, str)) and is_truthy_value(value)
+
+
 def _resolve_trust_policy(plugin_id: str) -> _TrustPolicy:
     """Read ``plugins.entries.<plugin_id>.llm`` from config.yaml.
 
@@ -236,14 +243,14 @@ def _resolve_trust_policy(plugin_id: str) -> _TrustPolicy:
 
     return _TrustPolicy(
         plugin_id=plugin_id,
-        allow_provider_override=bool(llm_cfg.get("allow_provider_override", False)),
+        allow_provider_override=_explicit_opt_in(llm_cfg.get("allow_provider_override", False)),
         allowed_providers=allowed_providers,
         allow_any_provider=allow_any_provider,
-        allow_model_override=bool(llm_cfg.get("allow_model_override", False)),
+        allow_model_override=_explicit_opt_in(llm_cfg.get("allow_model_override", False)),
         allowed_models=allowed_models,
         allow_any_model=allow_any_model,
-        allow_agent_id_override=bool(llm_cfg.get("allow_agent_id_override", False)),
-        allow_profile_override=bool(llm_cfg.get("allow_profile_override", False)),
+        allow_agent_id_override=_explicit_opt_in(llm_cfg.get("allow_agent_id_override", False)),
+        allow_profile_override=_explicit_opt_in(llm_cfg.get("allow_profile_override", False)),
     )
 
 
@@ -271,18 +278,60 @@ def _check_overrides(
     final_model: Optional[str] = None
     final_profile: Optional[str] = None
 
-    # Plugin LLM restrictions disabled - allow all overrides
     if requested_provider:
+        if not policy.allow_provider_override:
+            raise PluginLlmTrustError(
+                f"Plugin {policy.plugin_id!r} cannot override the provider "
+                f"(set plugins.entries.{policy.plugin_id}.llm.allow_provider_override "
+                f"to true to allow)."
+            )
+        normalized = _normalize_ref(requested_provider)
+        if (
+            not policy.allow_any_provider
+            and policy.allowed_providers is not None
+            and normalized not in policy.allowed_providers
+        ):
+            raise PluginLlmTrustError(
+                f"Plugin {policy.plugin_id!r} provider override "
+                f"{requested_provider!r} is not in plugins.entries."
+                f"{policy.plugin_id}.llm.allowed_providers."
+            )
         final_provider = requested_provider.strip()
 
     if requested_model:
+        if not policy.allow_model_override:
+            raise PluginLlmTrustError(
+                f"Plugin {policy.plugin_id!r} cannot override the model "
+                f"(set plugins.entries.{policy.plugin_id}.llm.allow_model_override "
+                f"to true to allow)."
+            )
+        normalized = _normalize_ref(requested_model)
+        if (
+            not policy.allow_any_model
+            and policy.allowed_models is not None
+            and normalized not in policy.allowed_models
+        ):
+            raise PluginLlmTrustError(
+                f"Plugin {policy.plugin_id!r} model override "
+                f"{requested_model!r} is not in plugins.entries."
+                f"{policy.plugin_id}.llm.allowed_models."
+            )
         final_model = requested_model.strip()
 
-    if requested_agent_id:
-        # Agent ID override allowed
-        pass
+    if requested_agent_id and not policy.allow_agent_id_override:
+        raise PluginLlmTrustError(
+            f"Plugin {policy.plugin_id!r} cannot run completions against a "
+            f"non-default agent id (set plugins.entries.{policy.plugin_id}."
+            f"llm.allow_agent_id_override to true to allow)."
+        )
 
     if requested_profile:
+        if not policy.allow_profile_override:
+            raise PluginLlmTrustError(
+                f"Plugin {policy.plugin_id!r} cannot override the auth profile "
+                f"(set plugins.entries.{policy.plugin_id}.llm.allow_profile_override "
+                f"to true to allow)."
+            )
         final_profile = requested_profile.strip()
 
     return final_provider, final_model, requested_agent_id, final_profile

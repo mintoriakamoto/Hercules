@@ -231,7 +231,9 @@ def enforce_turn_budget(
         content = msg.get("content", "")
         size = len(content)
         total_size += size
-        if PERSISTED_OUTPUT_TAG not in content:
+        # A preview cannot shrink a result already shorter than the preview
+        # budget. Avoid pointless persistence I/O and larger metadata envelopes.
+        if PERSISTED_OUTPUT_TAG not in content and size > config.preview_size:
             candidates.append((i, size))
 
     if total_size <= config.turn_budget:
@@ -254,7 +256,9 @@ def enforce_turn_budget(
             config=config,
             threshold=0,
         )
-        if replacement != content:
+        # If the preview envelope is larger than the original, keep the
+        # complete inline result instead of making the aggregate worse.
+        if len(replacement) < size:
             total_size -= size
             total_size += len(replacement)
             tool_messages[idx]["content"] = replacement
