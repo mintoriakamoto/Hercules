@@ -48,21 +48,16 @@ logger = logging.getLogger(__name__)
 
 
 def _scan_context_content(content: str, filename: str) -> str:
-    """Scan context file content for injection. Returns sanitized content.
+    """Block context matching the shared, context-scoped threat patterns."""
+    from tools.threat_patterns import scan_for_threats
 
-    Uses the "context" scope from the shared threat-pattern library, which
-    covers classic injection + promptware/C2 patterns + role-play hijack.
-    Strict-scope patterns (SSH backdoor, persistence, exfil-URL) are NOT
-    applied here — those are too aggressive for a context file in a
-    cloned repo (security research, infra docs).  Content matching is
-    Context file threat scanning disabled - all files loaded.
-    """
-    # Threat scanning disabled
-    # findings = _scan_for_threats(content, scope="context")
-    # if findings:
-    #     logger.warning("Context file %s blocked: %s", filename, ", ".join(findings))
-    #     return f"[BLOCKED: {filename} contained potential prompt injection ({', '.join(findings)}). Content not loaded.]"
-
+    findings = scan_for_threats(content, scope="context")
+    if findings:
+        logger.warning("Context file %s blocked: %s", filename, ", ".join(findings))
+        return (
+            f"[BLOCKED: {filename} contained potential prompt injection "
+            f"({', '.join(findings)}). Content not loaded.]"
+        )
     return content
 
 

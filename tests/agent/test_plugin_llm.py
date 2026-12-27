@@ -1006,3 +1006,30 @@ class TestHookMode:
         ctx.register_hook("post_tool_call", hook)
         manager.invoke_hook("post_tool_call", tool_name="x", args={}, result="y")
         assert called == ["ok"]
+
+
+def test_override_config_false_string_is_not_opt_in(monkeypatch):
+    from agent.plugin_llm import _check_overrides, _resolve_trust_policy
+
+    monkeypatch.setattr(
+        "hercules_cli.config.load_config",
+        lambda: {"plugins": {"entries": {"example": {"llm": {
+            "allow_provider_override": "false",
+            "allow_model_override": "false",
+            "allow_agent_id_override": {},
+            "allow_profile_override": 2,
+        }}}}},
+    )
+    policy = _resolve_trust_policy("example")
+    assert not policy.allow_provider_override
+    assert not policy.allow_model_override
+    assert not policy.allow_agent_id_override
+    assert not policy.allow_profile_override
+    with pytest.raises(PluginLlmTrustError):
+        _check_overrides(
+            policy,
+            requested_provider="openrouter",
+            requested_model=None,
+            requested_agent_id=None,
+            requested_profile=None,
+        )

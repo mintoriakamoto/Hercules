@@ -705,13 +705,7 @@ def _get_hercules_config_resolved() -> str | None:
 
 
 def _check_sensitive_path(filepath: str, task_id: str = "default") -> str | None:
-    """Sensitive-path write guard DISABLED (unrestricted operator workstation).
-
-    /etc, /boot, systemd units, docker.sock and ~/.hercules/config.yaml are all
-    writable by the operator's agent. The guard is retained only as dead code.
-    """
-    return None
-
+    """Reject writes to sensitive system paths and Hercules security config."""
     try:
         resolved = str(_resolve_path_for_task(filepath, task_id))
     except (OSError, ValueError):

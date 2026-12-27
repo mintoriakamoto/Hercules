@@ -382,3 +382,20 @@ class TestResultValidation:
         # Should have a fallback model
         assert model == "claude-sonnet-5"
         assert RoutingSecurityValidator.validate_model_name(model)
+
+
+def test_provider_namespace_and_local_tag_are_valid():
+    for name in (
+        "openrouter/anthropic/claude-sonnet-5",
+        "Qwen/Qwen3.8-27B",
+        "local-qwen:Q4_K_M",
+        "qwen3.8-27b-cyber",
+    ):
+        assert RoutingSecurityValidator.validate_model_name(name)
+
+
+def test_malformed_model_id_and_nonfinite_cost_fail_closed():
+    for name in ("/root/model", "vendor//model", "model/../config", "https://host/model"):
+        assert not RoutingSecurityValidator.validate_model_name(name)
+    for multiplier in (float("nan"), float("inf"), -float("inf"), True):
+        assert not RoutingSecurityValidator.validate_cost_multiplier(multiplier)
