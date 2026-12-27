@@ -73,3 +73,19 @@ def test_a_child_that_never_completed_is_not_proof_checked():
         _run_proof_checks(results, _tasks(), SimpleNamespace())
     assert results[0]["status"] == "refuted"
     runner.assert_not_called()
+
+
+def test_runner_initialization_failure_is_unverified():
+    results = _results()
+    with patch("tools.delegate_tool._proof_runner", side_effect=RuntimeError("offline")):
+        _run_proof_checks(results, _tasks(), SimpleNamespace())
+    assert results[0]["status"] == "unverified"
+    assert results[0]["proof"]["verdict"] == "unchecked"
+
+
+def test_negative_task_index_cannot_select_another_tasks_proof():
+    results = [{"task_index": -1, "status": "completed", "summary": "done"}]
+    with patch("tools.delegate_tool._proof_runner") as runner:
+        _run_proof_checks(results, _tasks(), SimpleNamespace())
+    runner.assert_not_called()
+    assert "proof" not in results[0]

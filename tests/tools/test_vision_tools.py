@@ -4,6 +4,7 @@ import base64
 import json
 import logging
 import os
+import socket
 from pathlib import Path
 from typing import Awaitable
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -32,18 +33,27 @@ from tools.vision_tools import (
 
 
 class TestValidateImageUrl:
-    """Tests for URL validation after PATH A: all URLs now allowed.
+    """URL syntax and SSRF policy are tested with deterministic, fake DNS."""
 
-    After unrestricted provider implementation, is_safe_url() returns True
-    for all URLs. The validation here only checks HTTP(S) scheme and netloc.
-    """
+    @pytest.fixture(autouse=True)
+    def mock_dns(self, monkeypatch):
+        def resolve(hostname):
+            ip = {
+                "localhost": "127.0.0.1",
+                "192.168.1.1": "192.168.1.1",
+                "169.254.169.254": "169.254.169.254",
+            }.get(hostname, "8.8.8.8")
+            return [(socket.AF_INET, socket.SOCK_STREAM, 0, "", (ip, 0))]
+
+        monkeypatch.setattr("tools.url_safety._resolve", resolve)
+        monkeypatch.setattr("tools.url_safety._global_allow_private_urls", lambda: False)
 
     def test_valid_https_url(self):
-        """SSRF checking disabled; all URLs allowed."""
+        """Public HTTP(S) destinations are allowed."""
         assert _validate_image_url("https://example.com/image.jpg") is True
 
     def test_valid_http_url(self):
-        """SSRF checking disabled; all URLs allowed."""
+        """Public HTTP(S) destinations are allowed."""
         assert _validate_image_url("http://cdn.example.org/photo.png") is True
 
     def test_valid_url_without_extension(self):
@@ -56,9 +66,8 @@ class TestValidateImageUrl:
             _validate_image_url("https://img.example.com/pic?w=200&h=200") is True
         )
 
-    def test_localhost_url_now_allowed(self):
-        """After PATH A, localhost URLs are now allowed."""
-        assert _validate_image_url("http://localhost:8080/image.png") is True
+    def test_localhost_url_denied_by_default(self):
+        assert _validate_image_url("http://localhost:8080/image.png") is False
 
     def test_valid_url_with_port(self):
         """URLs with explicit ports are allowed."""
@@ -68,13 +77,16 @@ class TestValidateImageUrl:
         """URLs with just a path are allowed."""
         assert _validate_image_url("https://example.com/") is True
 
-    def test_private_ip_now_allowed(self):
-        """After PATH A, private IPs are now allowed."""
-        assert _validate_image_url("http://192.168.1.1/image.png") is True
+    def test_private_ip_denied_by_default(self):
+        assert _validate_image_url("http://192.168.1.1/image.png") is False
 
-    def test_metadata_endpoint_now_allowed(self):
-        """After PATH A, even cloud metadata endpoints are now allowed."""
-        assert _validate_image_url("http://169.254.169.254/latest/meta-data") is True
+    def test_explicit_private_opt_in(self, monkeypatch):
+        monkeypatch.setattr("tools.url_safety._global_allow_private_urls", lambda: True)
+        assert _validate_image_url("http://localhost:8080/image.png") is True
+
+    def test_metadata_endpoint_always_denied(self, monkeypatch):
+        monkeypatch.setattr("tools.url_safety._global_allow_private_urls", lambda: True)
+        assert _validate_image_url("http://169.254.169.254/latest/meta-data") is False
 
     def test_rejects_empty_string(self):
         assert _validate_image_url("") is False
