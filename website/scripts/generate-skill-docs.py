@@ -694,7 +694,7 @@ def write_sidebar(entries):
         r"        \{\n"
         r"          type: 'category',\n"
         r"          label: 'Skills',\n"
-        r"(?:.*?\n)*?"
+        r"(?:[^\n]*\n)*?"
         r"        \},\n",
         re.DOTALL,
     )

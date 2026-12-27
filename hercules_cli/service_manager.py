@@ -31,7 +31,7 @@ ServiceManagerKind = Literal["systemd", "launchd", "windows", "s6", "none"]
 # as filesystem directory names because the s6 backend creates a service
 # directory at ``<scandir>/gateway-<profile>/``. We reject anything that
 # could traverse paths, span filesystems, or break s6's own naming rules.
-_VALID_PROFILE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+_VALID_PROFILE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*\Z")
 _MAX_PROFILE_LEN = 251  # s6-svscan default name_max
 
 
