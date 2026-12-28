@@ -85,13 +85,18 @@ def _lock_packages() -> dict:
 
 
 def _hoisted_tap_version(packages: dict) -> str:
-    entry = packages.get(f"node_modules/{TAP}")
-    assert entry is not None, (
-        "package-lock.json has no hoisted node_modules/@assistant-ui/tap "
-        "entry — the @assistant-ui cluster should resolve a single shared "
-        "tap version."
-    )
-    return entry["version"]
+    # npm may hoist to the workspace instead of the repository root.
+    locations = [key for key in packages if key.endswith(f"node_modules/{TAP}")]
+    assert len(locations) == 1, f"Expected exactly one shared tap, got {locations}"
+    location = locations[0]
+    assert location in (f"node_modules/{TAP}", f"apps/desktop/node_modules/{TAP}")
+    if location.startswith("apps/desktop/"):
+        for key, meta in packages.items():
+            if TAP in meta.get("dependencies", {}) or TAP in meta.get("peerDependencies", {}):
+                assert key == "apps/desktop" or key.startswith("apps/desktop/"), (
+                    f"{key} cannot resolve a desktop-only tap"
+                )
+    return packages[location]["version"]
 
 
 def test_assistant_ui_cluster_agrees_on_one_tap() -> None:
