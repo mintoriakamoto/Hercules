@@ -1945,6 +1945,10 @@ def _get_platform_tools(
     skip = configurable_keys | plugin_ts_keys | platform_default_keys
     skip |= {k for k in TOOLSETS if k.startswith("hercules-")}
     skip |= set(_DEFAULT_OFF_TOOLSETS) - {platform}
+    if has_explicit_config and platform == "cli":
+        # Broad optional toolsets must never enter an explicit CLI selection
+        # through automatic recovery of platform-native tools.
+        skip.update({"arsenal", "tempest_modules"})
     for ts_key, ts_def in TOOLSETS.items():
         if ts_key in skip:
             continue

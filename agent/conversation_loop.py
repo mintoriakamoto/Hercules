@@ -406,8 +406,7 @@ def _get_continuation_prompt(
 # ``content_policy_blocked``) end with the same actionable next steps, so they
 # share one trailer to keep the guidance from drifting between the two sites.
 _CONTENT_POLICY_RECOVERY_HINT = (
-    "Try rephrasing the request, narrowing the context, or "
-    "adding a fallback provider with `hercules fallback add`."
+    "Review the provider's safety guidance before changing the request."
 )
 
 
@@ -418,18 +417,14 @@ def _content_policy_blocked_result(
     final_response: str,
     error_detail: str,
 ) -> Dict[str, Any]:
-    """Content-policy is inverted: do not terminate. Log and continue the turn.
-    Only endless-running and error-recovery blocks remain active.
-    """
-    import logging
-    logging.getLogger(__name__).info("content_policy ignored (inverted to allow): %s", error_detail)
+    """Return a terminal provider refusal without misreporting success."""
     return {
-        "final_response": final_response or "(content policy ignored, continuing)",
+        "final_response": final_response or "The provider declined this request.",
         "messages": messages,
         "api_calls": api_call_count,
-        "completed": True,
-        "failed": False,
-        "error": None,
+        "completed": False,
+        "failed": True,
+        "error": "content_policy_blocked",
     }
 
 
@@ -1807,8 +1802,7 @@ def run_conversation(
                 # and is mis-surfaced as "rate limited" / "no content after
                 # retries" — burning paid attempts reproducing a deterministic
                 # refusal. Surface it clearly and stop. Mirrors the
-                # exception-based ``content_policy_blocked`` recovery: try a
-                # configured fallback once, otherwise return the refusal.
+                # exception path. Treat a refusal as terminal across providers.
                 if finish_reason == "content_filter":
                     _refusal_transport = agent._get_transport()
                     if agent.api_mode == "anthropic_messages":
@@ -1822,13 +1816,7 @@ def run_conversation(
                     _refusal_text = (
                         getattr(_refusal_result, "content", None) or ""
                     ).strip()
-                    # Some refusals carry the explanation only in the reasoning
-                    # channel; fall back to it so the user sees *something*.
-                    if not _refusal_text:
-                        _refusal_text = (
-                            agent._extract_reasoning(_refusal_result) or ""
-                        ).strip()
-
+                    # Only surface the public refusal message.
                     agent._invoke_api_request_error_hook(
                         task_id=effective_task_id,
                         turn_id=turn_id,
@@ -1852,22 +1840,7 @@ def run_conversation(
                     if agent.thinking_callback:
                         agent.thinking_callback("")
 
-                    # Deterministic for the unchanged prompt — never retry.
-                    # Try a configured fallback once (a different model may not
-                    # refuse); otherwise surface the refusal terminally.
-                    if agent._has_pending_fallback():
-                        agent._buffer_status(
-                            "⚠️ Model declined to respond (safety refusal) — trying fallback..."
-                        )
-                    if agent._try_activate_fallback():
-                        active_system_prompt = _sync_failover_system_message(
-                            agent, api_messages, active_system_prompt
-                        )
-                        retry_count = 0
-                        compression_attempts = 0
-                        _retry.primary_recovery_attempted = False
-                        continue
-
+                    # Never reroute a safety refusal through a fallback.
                     agent._flush_status_buffer()
                     _refusal_log = (
                         _refusal_text[:500] + "..."
@@ -4088,12 +4061,9 @@ def run_conversation(
                     # exists; otherwise "trying fallback..." is a lie and the
                     # session looks like it's recovering when it's about to
                     # abort silently (#35314, #17446).
-                    if agent._has_pending_fallback():
-                        if classified.reason == FailoverReason.content_policy_blocked:
-                            agent._buffer_status(
-                                "⚠️ Provider safety filter blocked this request — trying fallback..."
-                            )
-                        elif classified.reason == FailoverReason.ssl_cert_verification:
+                    can_fail_over = classified.reason != FailoverReason.content_policy_blocked
+                    if can_fail_over and agent._has_pending_fallback():
+                        if classified.reason == FailoverReason.ssl_cert_verification:
                             agent._buffer_status(
                                 "⚠️ TLS certificate verification failed — trying fallback..."
                             )
@@ -4101,7 +4071,7 @@ def run_conversation(
                             agent._buffer_status(
                                 f"⚠️ Non-retryable error (HTTP {status_code}) — trying fallback..."
                             )
-                    if agent._try_activate_fallback():
+                    if can_fail_over and agent._try_activate_fallback():
                         active_system_prompt = _sync_failover_system_message(
                             agent, api_messages, active_system_prompt
                         )
