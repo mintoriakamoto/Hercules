@@ -41,7 +41,7 @@ def test_context_snapshot_creation():
         },
         {
             "role": "assistant",
-            "content": "The sum of 2 + 2 is 4.",
+            "content": "The sum of 2 + 2 is 4. Here is why. Adding two pairs makes four.",
         },
         {
             "role": "user",
@@ -103,6 +103,13 @@ def test_snapshot_storage_and_retrieval(tmp_path):
     assert loaded is not None
     assert loaded.snapshot_id == snapshot.snapshot_id
     assert loaded.turn_count == snapshot.turn_count
+
+
+def test_short_snapshot_does_not_discard_information():
+    messages = [{"role": "user", "content": "Message 1"}]
+    snapshot = streaming.create_snapshot(messages)
+    assert snapshot.summary_chars == snapshot.total_chars == len("Message 1")
+    assert snapshot.compression_ratio == 1.0
 
 
 def test_snapshot_compression_ratio():
