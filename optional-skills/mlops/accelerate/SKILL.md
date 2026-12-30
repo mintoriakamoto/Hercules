@@ -224,6 +224,24 @@ ds_config = {
 
 AutoEP analyzes the MoE architecture and expert routing patterns to decide optimal expert placement across available GPUs, balancing compute and communication costs.
 
+**DeepNVMe checkpoint offloading** — for training 100B+ parameter models on commodity hardware with NVMe drives:
+```json
+{
+    "zero_optimization": {
+        "stage": 3,
+        "offload_param": {"device": "nvme", "nvme_path": "/local_nvme"},
+        "offload_optimizer": {"device": "nvme", "nvme_path": "/local_nvme"}
+    },
+    "aio": {
+        "block_size": 1048576,
+        "queue_depth": 8,
+        "thread_count": 1
+    }
+}
+```
+
+DeepNVMe uses GDS (GPU Direct Storage) for async NVMe I/O, enabling ZeRO-3 + Offload to scale beyond GPU memory limits. Requires NVMe SSD with direct I/O support.
+
 ### Workflow 4: FSDP (Fully Sharded Data Parallel)
 
 **Enable FSDP**:
@@ -352,6 +370,8 @@ set_seed(42)
 - **Multi-node**: DDP, DeepSpeed, FSDP, Megatron
 - **TPU**: Supported
 - **Apple MPS**: Supported
+- **NVMe SSD**: For DeepNVMe offloading (ZeRO-3 + Offload, 100B+ params)
+- **Blackwell GPU (B200+)**: For HiFloat8 Linear quantization
 
 **Launcher requirements**:
 - **DDP**: `torch.distributed.run` (built-in)
@@ -363,7 +383,7 @@ set_seed(42)
 
 - Docs: https://huggingface.co/docs/accelerate
 - GitHub: https://github.com/huggingface/accelerate
-- Version: 1.11.0+
+- Version: 1.11.0+ (with DeepSpeed 0.20.4+)
 - Tutorial: "Accelerate your scripts"
 - Examples: https://github.com/huggingface/accelerate/tree/main/examples
 - Used by: HuggingFace Transformers, TRL, PEFT, all HF libraries
