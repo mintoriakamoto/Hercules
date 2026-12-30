@@ -1072,12 +1072,12 @@ def _generate_elevenlabs(
                 pass
     if _vs_bool is not None:
         vs_kwargs["use_speaker_boost"] = _config_bool(_vs_bool)
+    ElevenLabs = _import_elevenlabs()
+
     if vs_kwargs:
         from elevenlabs import VoiceSettings
 
         voice_settings = VoiceSettings(**vs_kwargs)
-
-    ElevenLabs = _import_elevenlabs()
     client = ElevenLabs(api_key=api_key)
 
     convert_kwargs: Dict[str, Any] = {

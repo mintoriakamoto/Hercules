@@ -1206,7 +1206,7 @@ class TestOnSessionEnd:
         sys.modules.pop("plugins.observability.langfuse", None)
         return importlib.import_module("plugins.observability.langfuse")
 
-    def test_on_session_end_scores_session_metrics(self, monkeypatch):
+    def test_on_session_end_scores_completed(self, monkeypatch):
         mod = self._fresh_plugin()
         scored = []
 
@@ -1222,20 +1222,15 @@ class TestOnSessionEnd:
         mod.on_session_end(
             task_id="task-s",
             session_id="session-s",
-            turn_count=5,
-            total_tokens=1000,
-            total_cost_usd=0.05,
+            completed=True,
         )
 
         names = [s["name"] for s in scored]
-        assert "turn_count" in names
-        assert "total_tokens" in names
-        assert "total_cost_usd" in names
         assert "session_status" in names
         status_score = next(s for s in scored if s["name"] == "session_status")
-        assert status_score["value"] == "success"
+        assert status_score["value"] == "completed"
 
-    def test_on_session_end_records_error_status(self, monkeypatch):
+    def test_on_session_end_records_interrupted_status(self, monkeypatch):
         mod = self._fresh_plugin()
         scored = []
 
@@ -1251,12 +1246,34 @@ class TestOnSessionEnd:
         mod.on_session_end(
             task_id="task-e",
             session_id="session-e",
-            error="context limit exceeded",
+            interrupted=True,
         )
 
         status_score = next(s for s in scored if s["name"] == "session_status")
-        assert status_score["value"] == "error"
-        assert "context limit" in status_score["comment"]
+        assert status_score["value"] == "interrupted"
+
+    def test_on_session_end_uses_completed_trace_id(self, monkeypatch):
+        """Session-end scoring works even after _finish_trace removed the state."""
+        mod = self._fresh_plugin()
+        scored = []
+
+        class _Client:
+            def score(self, **kw):
+                scored.append(kw)
+
+        monkeypatch.setattr(mod, "_get_langfuse", lambda: _Client())
+        task_key = mod._trace_key("task-c", "session-c")
+        monkeypatch.setitem(mod._COMPLETED_TRACE_IDS, task_key, "completed-tid")
+
+        mod.on_session_end(
+            task_id="task-c",
+            session_id="session-c",
+            completed=True,
+        )
+
+        assert len(scored) == 1
+        assert scored[0]["trace_id"] == "completed-tid"
+        assert scored[0]["value"] == "completed"
 
     def test_on_session_end_noop_without_client(self, monkeypatch):
         mod = self._fresh_plugin()

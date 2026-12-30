@@ -41,9 +41,12 @@ except Exception:  # pragma: no cover - fail-open when optional dep is missing
     propagate_attributes = None
 
 try:
-    from langfuse.decorators import observe as _langfuse_observe
-except Exception:  # pragma: no cover
-    _langfuse_observe = None
+    from langfuse import observe as _langfuse_observe
+except Exception:
+    try:
+        from langfuse.decorators import observe as _langfuse_observe
+    except Exception:  # pragma: no cover
+        _langfuse_observe = None
 
 
 @dataclass
@@ -60,6 +63,7 @@ class TraceState:
 
 _STATE_LOCK = threading.Lock()
 _TRACE_STATE: Dict[str, TraceState] = {}
+_COMPLETED_TRACE_IDS: Dict[str, str] = {}
 # Hard cap on live trace state. Each turn keys _TRACE_STATE by a unique
 # turn_id, and an entry is normally reclaimed by _finish_trace when a turn
 # ends cleanly (final response has content and no tool calls). A turn that
@@ -843,6 +847,8 @@ def _finish_trace(task_key: str, *, output: Any = None) -> None:
 
     with _STATE_LOCK:
         state = _TRACE_STATE.pop(task_key, None)
+        if state is not None:
+            _COMPLETED_TRACE_IDS[task_key] = state.trace_id
     if state is None:
         return
 
@@ -1374,18 +1380,16 @@ def on_session_end(
     session_id: str = "",
     task_id: str = "",
     turn_id: str = "",
-    turn_count: int = 0,
-    total_tokens: int = 0,
-    total_cost_usd: float = 0.0,
-    error: str = "",
+    completed: bool = False,
+    interrupted: bool = False,
     **_: Any,
 ) -> None:
     """Auto-score the session trace on session end.
 
-    Attaches turn count, total tokens, and cost as numeric scores so
-    they appear in Langfuse analytics dashboards. If the session ended
-    with an error, a categorical ``session_status`` score of ``"error"``
-    is recorded.
+    Records a categorical ``session_status`` score (completed / interrupted /
+    unknown) on the trace so the value appears in Langfuse analytics.  The
+    hook receives ``completed`` and ``interrupted`` flags from
+    ``agent/turn_finalizer.py``; derive status from those.
     """
     client = _get_langfuse()
     if client is None:
@@ -1394,25 +1398,22 @@ def on_session_end(
     task_key = _trace_key(task_id, session_id, turn_id=turn_id)
     with _STATE_LOCK:
         state = _TRACE_STATE.get(task_key)
-    if state is None:
+        tid = state.trace_id if state else _COMPLETED_TRACE_IDS.pop(task_key, None)
+    if tid is None:
         return
 
-    tid = state.trace_id
+    if interrupted:
+        status = "interrupted"
+    elif completed:
+        status = "completed"
+    else:
+        status = "unknown"
 
-    if turn_count:
-        score_trace(trace_id=tid, name="turn_count", value=turn_count)
-    if total_tokens:
-        score_trace(trace_id=tid, name="total_tokens", value=total_tokens)
-    if total_cost_usd:
-        score_trace(trace_id=tid, name="total_cost_usd", value=total_cost_usd)
-
-    status = "error" if error else "success"
     score_trace(
         trace_id=tid,
         name="session_status",
         value=status,
         data_type="CATEGORICAL",
-        comment=error[:500] if error else "",
     )
 
 

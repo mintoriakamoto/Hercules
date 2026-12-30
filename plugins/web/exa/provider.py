@@ -15,8 +15,7 @@ Config keys this provider responds to::
 Env vars::
 
     EXA_API_KEY=...              # https://exa.ai (paid tier; free trial available)
-    EXA_SEARCH_TYPE=auto         # "auto" (default, SDK picks best), "neural", or "keyword"
-    EXA_EFFORT=...               # optional: "low", "medium", or "high" — cost/quality tradeoff
+    EXA_SEARCH_TYPE=auto         # "auto" (default), "neural", "keyword", "fast", "deep", etc.
 
 The previous in-tree implementation lived at
 ``tools.web_tools._exa_search`` / ``_exa_extract``; this file is the
@@ -129,20 +128,16 @@ class ExaWebSearchProvider(WebSearchProvider):
             from agent.web_search_provider import get_provider_env
 
             search_type = get_provider_env("EXA_SEARCH_TYPE") or "auto"
-            effort = get_provider_env("EXA_EFFORT") or ""
 
             search_kwargs: Dict[str, Any] = {
                 "num_results": limit,
                 "type": search_type,
                 "contents": {"highlights": True},
             }
-            if effort in ("low", "medium", "high"):
-                search_kwargs["effort"] = effort
 
             logger.info(
-                "Exa search: '%s' (limit=%d, type=%s%s)",
+                "Exa search: '%s' (limit=%d, type=%s)",
                 query, limit, search_type,
-                f", effort={effort}" if effort else "",
             )
             response = _get_exa_client().search(query, **search_kwargs)
 
@@ -234,14 +229,9 @@ class ExaWebSearchProvider(WebSearchProvider):
                 },
                 {
                     "key": "EXA_SEARCH_TYPE",
-                    "prompt": "Search type (auto/neural/keyword)",
+                    "prompt": "Search type (auto/neural/keyword/fast/deep)",
                     "optional": True,
                     "default": "auto",
-                },
-                {
-                    "key": "EXA_EFFORT",
-                    "prompt": "Search effort (low/medium/high)",
-                    "optional": True,
                 },
             ],
         }
