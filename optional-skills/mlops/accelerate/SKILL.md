@@ -188,6 +188,42 @@ accelerate config
 accelerate launch --config_file deepspeed_config.json train.py
 ```
 
+### Workflow 3b: DeepSpeed 0.20+ features — HiFloat8 Linear & AutoEP
+
+**HiFloat8 (HFP8) Linear layers** — DeepSpeed 0.20.4+ introduces HiFloat8, a new 8-bit floating point format with higher dynamic range than E4M3/E5M2. Drop-in replacement for FP16/BF16 linear layers:
+```python
+import deepspeed
+
+ds_config = {
+    "bf16": {"enabled": True},
+    "zero_optimization": {"stage": 2},
+    "hifloat8": {
+        "enabled": True,
+        "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj",
+                           "gate_proj", "up_proj", "down_proj"],
+    }
+}
+
+accelerator = Accelerator(
+    mixed_precision='bf16',
+    deepspeed_plugin=ds_config,
+)
+```
+
+**AutoEP (Automatic Expert Parallelism)** — for Mixture-of-Experts (MoE) models, DeepSpeed 0.20.4+ automatically distributes experts across GPUs without manual expert-parallel configuration:
+```python
+ds_config = {
+    "bf16": {"enabled": True},
+    "zero_optimization": {"stage": 3},
+    "auto_ep": {
+        "enabled": True,
+        "num_experts": 8,
+    }
+}
+```
+
+AutoEP analyzes the MoE architecture and expert routing patterns to decide optimal expert placement across available GPUs, balancing compute and communication costs.
+
 ### Workflow 4: FSDP (Fully Sharded Data Parallel)
 
 **Enable FSDP**:

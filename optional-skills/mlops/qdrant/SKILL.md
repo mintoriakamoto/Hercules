@@ -4,11 +4,11 @@ description: High-performance vector similarity search engine for RAG and semant
 version: 1.0.0
 author: Orchestra Research
 license: MIT
-dependencies: [qdrant-client>=1.12.0]
+dependencies: [qdrant-client>=1.21.0]
 platforms: [linux, macos, windows]
 metadata:
   hercules:
-    tags: [RAG, Vector Search, Qdrant, Semantic Search, Embeddings, Similarity Search, HNSW, Production, Distributed]
+    tags: [RAG, Vector Search, Qdrant, Semantic Search, Embeddings, Similarity Search, HNSW, PiPNN, Hybrid Search, Production, Distributed]
 
 ---
 
@@ -28,11 +28,14 @@ High-performance vector database written in Rust for production RAG and semantic
 
 **Key features:**
 - **Rust-powered**: Memory-safe, high performance
+- **PiPNN indexing** (v1.21+): Default indexing algorithm, faster than HNSW for many workloads
 - **Rich filtering**: Filter by any payload field during search
 - **Multiple vectors**: Dense, sparse, multi-dense per point
+- **Weighted DBSF fusion** (v1.21+): Per-prefetch weights for tunable hybrid search
 - **Quantization**: Scalar, product, binary for memory efficiency
 - **Distributed**: Raft consensus, sharding, replication
 - **REST + gRPC**: Both APIs with full feature parity
+- **Hardware usage counters** (v1.21+): CPU time and memory metrics per query
 
 **Use alternatives instead:**
 - **Chroma**: Simpler setup, embedded use cases
@@ -163,6 +166,122 @@ print(f"Points: {info.points_count}, Vectors: {info.vectors_count}")
 | `EUCLID` | Spatial data, image features | 0 to ∞ |
 | `DOT` | Recommendations, unnormalized | -∞ to ∞ |
 | `MANHATTAN` | Sparse features, discrete data | 0 to ∞ |
+
+## Qdrant 1.21+ features
+
+### PiPNN indexing (default since v1.21)
+
+PiPNN is now the default indexing algorithm for new collections. It offers faster
+index construction and competitive search performance vs HNSW. To revert to HNSW:
+
+```python
+from qdrant_client.models import HnswConfigDiff
+
+client.create_collection(
+    collection_name="documents",
+    vectors_config=VectorParams(size=384, distance=Distance.COSINE),
+    hnsw_config=HnswConfigDiff(m=16, ef_construct=100)  # explicit HNSW
+)
+```
+
+### Weighted DBSF fusion (tunable hybrid search)
+
+Per-prefetch weights let you control the balance between dense and sparse search:
+
+```python
+from qdrant_client.models import Prefetch, FusionQuery
+
+results = client.query_points(
+    collection_name="hybrid",
+    prefetch=[
+        Prefetch(query=dense_query, using="dense", limit=20),
+        Prefetch(query=sparse_query, using="sparse", limit=20),
+    ],
+    query=FusionQuery(fusion="dbsf"),  # Distribution-Based Score Fusion
+    limit=10
+)
+# Weights are set per-prefetch to control the blend:
+# Higher limit on the prefetch you trust more gives it more influence.
+```
+
+### Per-prefetch scores (score fusion analysis)
+
+Inspect how each retrieval stage scored each point:
+
+```python
+results = client.query_points(
+    collection_name="hybrid",
+    prefetch=[
+        Prefetch(query=dense_query, using="dense", limit=20),
+        Prefetch(query=sparse_query, using="sparse", limit=20),
+    ],
+    query=FusionQuery(fusion="rrf"),
+    with_prefetch_scores=True,  # NEW in 1.21
+    limit=10
+)
+for point in results.points:
+    print(f"ID: {point.id}, fused={point.score}, prefetch_scores={point.prefetch_scores}")
+```
+
+### Strict tenant filtering (`require_tenant_filter`)
+
+Prevent accidental cross-tenant queries in multi-tenant deployments:
+
+```python
+client.create_collection(
+    collection_name="multi_tenant",
+    vectors_config=VectorParams(size=384, distance=Distance.COSINE),
+    strict_mode_config={"require_tenant_filter": True}  # rejects queries without tenant filter
+)
+
+# This search FAILS (no tenant filter):
+# client.search(collection_name="multi_tenant", query_vector=q, limit=10)
+# ValueError: query requires a tenant filter
+
+# This search succeeds:
+results = client.search(
+    collection_name="multi_tenant",
+    query_vector=q,
+    query_filter=Filter(must=[
+        FieldCondition(key="tenant_id", match=MatchValue(value="tenant_a"))
+    ]),
+    limit=10
+)
+```
+
+### `max_sparse_dims` (precision/speed tradeoff)
+
+Cap the number of sparse dimensions considered during search:
+
+```python
+from qdrant_client.models import SearchParams
+
+results = client.search(
+    collection_name="sparse_collection",
+    query_vector=("sparse", sparse_query),
+    search_params=SearchParams(max_sparse_dims=1000),  # only top-1000 dims
+    limit=10
+)
+```
+
+### Hardware usage counters
+
+Get CPU time and memory metrics per query for capacity planning:
+
+```python
+results = client.query_points(
+    collection_name="documents",
+    query=query_vector,
+    limit=10,
+    # Hardware usage is returned in the response metadata
+)
+# Access via results.usage (HardwareUsage object)
+```
+
+### Approximate sparse search (server-side)
+
+Qdrant 1.21 server enables approximate sparse search by default for new collections.
+p95/p99 queries are 1.4–2.6× faster. Per-shard rescoring is also the new default.
 
 ## Search operations
 
@@ -493,5 +612,5 @@ client = QdrantClient(
 - **Docs**: https://qdrant.tech/documentation/
 - **Python Client**: https://github.com/qdrant/qdrant-client
 - **Cloud**: https://cloud.qdrant.io
-- **Version**: 1.12.0+
+- **Version**: 1.21.0+
 - **License**: Apache 2.0
