@@ -77,6 +77,26 @@ def _get_exa_client() -> Any:
     return client
 
 
+def _get_search_type() -> str:
+    """Read the Exa search type from config.yaml (``web.exa.search_type``),
+    falling back to the ``EXA_SEARCH_TYPE`` env var, then ``"auto"``."""
+    try:
+        from hercules_cli.config import load_config
+
+        cfg = load_config()
+        web_sec = cfg.get("web") if isinstance(cfg, dict) else None
+        exa_sec = web_sec.get("exa") if isinstance(web_sec, dict) else None
+        if isinstance(exa_sec, dict):
+            val = exa_sec.get("search_type")
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+    except Exception:
+        pass
+    from agent.web_search_provider import get_provider_env
+
+    return get_provider_env("EXA_SEARCH_TYPE") or "auto"
+
+
 def _reset_client_for_tests() -> None:
     """Drop the cached Exa client so tests can re-instantiate cleanly."""
     import tools.web_tools as _wt
@@ -125,9 +145,7 @@ class ExaWebSearchProvider(WebSearchProvider):
             if is_interrupted():
                 return {"success": False, "error": "Interrupted"}
 
-            from agent.web_search_provider import get_provider_env
-
-            search_type = get_provider_env("EXA_SEARCH_TYPE") or "auto"
+            search_type = _get_search_type()
 
             search_kwargs: Dict[str, Any] = {
                 "num_results": limit,

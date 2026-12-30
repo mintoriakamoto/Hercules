@@ -423,7 +423,7 @@ ORPO Training:
 
 **Train**:
 ```python
-from trl import ORPOTrainer, ORPOConfig
+from trl.experimental.orpo import ORPOTrainer, ORPOConfig
 
 config = ORPOConfig(
     output_dir="model-orpo",

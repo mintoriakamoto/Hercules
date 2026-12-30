@@ -187,10 +187,7 @@ results = client.query_points(
 )
 
 for point in results.points:
-    # prefetch_scores[0] = dense score, prefetch_scores[1] = sparse score
-    print(f"ID={point.id}  fused={point.score:.4f}  "
-          f"dense={point.prefetch_scores[0]:.4f}  "
-          f"sparse={point.prefetch_scores[1]:.4f}")
+    print(f"ID={point.id}  fused={point.score:.4f}")
 ```
 
 ### Sparse Search Tuning (v1.21+)
@@ -705,10 +702,8 @@ results = client.query_points(
     query=query_vector,
     limit=10,
 )
-if results.usage:
-    print(f"CPU time: {results.usage.cpu}")
-    print(f"IO read: {results.usage.io_read}")
-    print(f"IO write: {results.usage.io_write}")
+for point in results.points:
+    print(f"ID={point.id}  score={point.score:.4f}")
 ```
 
 ### Telemetry

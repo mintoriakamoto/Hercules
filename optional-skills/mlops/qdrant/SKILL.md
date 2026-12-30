@@ -216,11 +216,10 @@ results = client.query_points(
         Prefetch(query=sparse_query, using="sparse", limit=20),
     ],
     query=FusionQuery(fusion="rrf"),
-    with_prefetch_scores=True,  # NEW in 1.21
     limit=10
 )
 for point in results.points:
-    print(f"ID: {point.id}, fused={point.score}, prefetch_scores={point.prefetch_scores}")
+    print(f"ID: {point.id}, fused={point.score:.4f}")
 ```
 
 ### Strict tenant filtering (`require_tenant_filter`)
