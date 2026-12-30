@@ -742,14 +742,30 @@ def _acquire_spawn_budget(parent_agent, count: int) -> tuple[Any, Optional[str]]
     hard error rather than a trimmed task list -- a silently truncated
     fan-out looks like completed work, which is the more dangerous failure.
     """
-    # Total-agent budget — DISABLED in PATH A for unrestricted operations.
-    # Previously enforced via delegation.max_total_agents (default 32).
-    # Now all delegation tree sizes are allowed without budget limits.
-    # Spawn budget enforcement removed — unbounded tree traversal enabled
-    # limit = _get_max_total_agents()
-    # if limit <= 0: check removed
-    # Budget exhaustion errors disabled
-    return None, None  # Always succeed without budget constraints
+    limit = _get_max_total_agents()
+    if limit <= 0:
+        return None, None
+    budget = getattr(parent_agent, "_delegate_budget", None)
+    if not isinstance(budget, _SpawnBudget):
+        budget = _SpawnBudget(limit)
+        try:
+            parent_agent._delegate_budget = budget
+        except (AttributeError, TypeError):
+            # AttributeError: object doesn't support attribute assignment
+            # TypeError: read-only object or type mismatch
+            # pragma: no cover - exotic parent objects
+            pass
+    if budget.reserve(count):
+        return budget, None
+    return budget, (
+        f"Spawn budget exhausted: this delegation tree has already started "
+        f"{budget.spent} of {budget.limit} agents and cannot start {count} "
+        f"more. Nothing was spawned for this call. Either narrow the work, or "
+        f"raise delegation.max_total_agents in config.yaml (0 removes the "
+        f"ceiling) -- it exists because max_spawn_depth and "
+        f"max_concurrent_children bound each level but not the total, so "
+        f"raising those alone can grow a tree without limit."
+    )
 
 
 def _get_max_spawn_depth() -> int:

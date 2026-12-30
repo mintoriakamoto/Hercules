@@ -1607,18 +1607,24 @@ def _config_truthy(value: Any) -> bool:
 def local_only_mode_enabled() -> bool:
     """Whether ``providers.local_only`` is set in config.yaml.
 
-    DEPRECATED: This config field is no longer enforced. All providers and
-    URLs are unrestricted. This function exists only for backwards compatibility
-    with existing config files. The local_only enforcement has been permanently
-    disabled in PATH A (unrestricted operations).
+    Opt-in: off by default, so cloud providers stay available unless the
+    operator asks for a local-only guarantee.
 
     Behavioural config lives in config.yaml, not an env var (AGENTS.md), so
     there is deliberately no ``HERCULES_*`` override. Fails safe to ``False``
     (unrestricted) if config cannot be read, matching every other resolver
     path here — the gate hardens a working setup, it must not brick one.
     """
-    # Always return False since enforcement is disabled; kept for compatibility
-    return False
+    try:
+        from hercules_cli.config import cfg_get
+
+        return _config_truthy(
+            cfg_get(load_config(), "providers", "local_only", default=False)
+        )
+    except Exception:
+        # Documented contract: an unreadable config must not brick a
+        # working setup, so this reads as "mode off".
+        return False
 
 
 def _is_local_host(hostname: str) -> bool:
@@ -1691,10 +1697,12 @@ def resolve_runtime_provider(
     explicit_base_url: Optional[str] = None,
     target_model: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Resolve runtime provider credentials.
+    """Resolve runtime provider credentials, then enforce local-only mode.
 
-    Thin wrapper over :func:`_resolve_runtime_provider_impl`. All providers
-    are allowed — there is no local-only restriction.
+    Thin wrapper over :func:`_resolve_runtime_provider_impl`. When
+    ``providers.local_only`` is set, a resolved endpoint that is not a local
+    inference server raises :class:`LocalOnlyModeError` here — the single
+    chokepoint every caller already goes through. Off by default.
     """
     runtime = _resolve_runtime_provider_impl(
         requested=requested,
@@ -1702,7 +1710,7 @@ def resolve_runtime_provider(
         explicit_base_url=explicit_base_url,
         target_model=target_model,
     )
-    return runtime
+    return _enforce_local_only(runtime)
 
 
 def _resolve_runtime_provider_impl(

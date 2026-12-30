@@ -44,7 +44,17 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 _CACHE_FILE_NAME = "_builtin_module_cache.json"
-_EXCLUDED_TOOL_FILES = {"__init__.py", "registry.py", "mcp_tool.py", "claude_image_gen_tool.py"}
+# claude_image_gen_tool / claude_tts_tool are thin OpenAI-only variants that
+# register the same tool names as image_generation_tool / tts_tool under a
+# different toolset. They sort first, so discovering them makes the collision
+# guard reject the full multi-provider implementations.
+_EXCLUDED_TOOL_FILES = {
+    "__init__.py",
+    "registry.py",
+    "mcp_tool.py",
+    "claude_image_gen_tool.py",
+    "claude_tts_tool.py",
+}
 
 
 def _tools_fingerprint(tools_path: Path) -> str:
