@@ -1,0 +1,304 @@
+name: Dependency Security Audit & Update
+
+on:
+  schedule:
+    # Every Monday 9 AM UTC (follow ByteDance pattern: once/week, low noise)
+    - cron: '0 9 * * 1'
+
+  workflow_dispatch:  # Manual trigger for ad-hoc scans
+
+  # Trigger on dependency file changes (dev catch potential issues early)
+  push:
+    paths:
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+
+jobs:
+  # Job 1: Python dependency audit
+  python-audit:
+    runs-on: ubuntu-latest
+    outputs:
+      python-updates: ${{ steps.python-scan.outputs.updates }}
+      python-critical: ${{ steps.python-scan.outputs.critical }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Sync dependencies
+        run: uv sync --locked
+
+      - name: Scan Python dependencies
+        id: python-scan
+        run: |
+          python3 scripts/check_dependencies.py --format json > python_audit.json
+
+          # Parse results
+          CRITICAL=$(jq '.by_priority.critical' python_audit.json)
+          TOTAL=$(jq '.total' python_audit.json)
+
+          echo "updates=$TOTAL" >> $GITHUB_OUTPUT
+          echo "critical=$CRITICAL" >> $GITHUB_OUTPUT
+
+          # Fail if critical CVEs found (gates the workflow)
+          if [ "$CRITICAL" -gt 0 ]; then
+            echo "❌ Found $CRITICAL critical vulnerabilities"
+            jq '.updates[] | select(.priority == 1)' python_audit.json
+            exit 1
+          fi
+
+      - name: Upload Python audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-audit-report
+          path: python_audit.json
+          retention-days: 30
+
+  # Job 2: Node.js dependency audit
+  node-audit:
+    runs-on: ubuntu-latest
+    outputs:
+      node-critical: ${{ steps.node-scan.outputs.critical }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run npm audit
+        id: node-scan
+        continue-on-error: true
+        run: |
+          npm audit --json > node_audit.json || true
+
+          CRITICAL=$(jq '.metadata.vulnerabilities.critical' node_audit.json)
+          HIGH=$(jq '.metadata.vulnerabilities.high' node_audit.json)
+
+          echo "critical=$CRITICAL" >> $GITHUB_OUTPUT
+          echo "high=$HIGH" >> $GITHUB_OUTPUT
+
+          if [ "$CRITICAL" -gt 0 ]; then
+            echo "❌ Found $CRITICAL critical vulnerabilities"
+            exit 1
+          fi
+
+      - name: Upload Node audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-audit-report
+          path: node_audit.json
+          retention-days: 30
+
+  # Job 3: Rust dependency audit (if applicable)
+  rust-audit:
+    runs-on: ubuntu-latest
+    if: hashFiles('Cargo.toml') != ''
+    outputs:
+      rust-critical: ${{ steps.rust-scan.outputs.critical }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-audit
+        run: cargo install cargo-audit
+
+      - name: Run cargo audit
+        id: rust-scan
+        continue-on-error: true
+        run: |
+          cargo audit --json > rust_audit.json || true
+
+          CRITICAL=$(jq '.vulnerabilities | length' rust_audit.json)
+
+          echo "critical=$CRITICAL" >> $GITHUB_OUTPUT
+
+          if [ "$CRITICAL" -gt 0 ]; then
+            echo "❌ Found $CRITICAL critical vulnerabilities"
+            jq '.vulnerabilities[]' rust_audit.json
+            exit 1
+          fi
+
+      - name: Upload Rust audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-audit-report
+          path: rust_audit.json
+          retention-days: 30
+
+  # Job 4: Create issue if vulnerabilities found
+  report:
+    needs: [python-audit, node-audit, rust-audit]
+    runs-on: ubuntu-latest
+    if: always()
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all reports
+        uses: actions/download-artifact@v4
+        with:
+          path: reports
+
+      - name: Analyze reports
+        id: analyze
+        run: |
+          PYTHON_CRITICAL=${{ needs.python-audit.outputs.python-critical || 0 }}
+          NODE_CRITICAL=${{ needs.node-audit.outputs.node-critical || 0 }}
+          RUST_CRITICAL=${{ needs.rust-audit.outputs.rust-critical || 0 }}
+
+          TOTAL_CRITICAL=$((PYTHON_CRITICAL + NODE_CRITICAL + RUST_CRITICAL))
+
+          echo "total_critical=$TOTAL_CRITICAL" >> $GITHUB_OUTPUT
+
+          if [ "$TOTAL_CRITICAL" -gt 0 ]; then
+            echo "critical=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Create issue for critical vulnerabilities
+        if: steps.analyze.outputs.critical == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+
+            let body = '# 🔴 Critical Security Vulnerabilities Found\n\n';
+            body += 'Automatic dependency scan detected critical vulnerabilities.\n\n';
+
+            // Parse reports
+            const pythonReport = JSON.parse(
+              fs.readFileSync('reports/python-audit-report/python_audit.json', 'utf8')
+            );
+
+            if (pythonReport.critical > 0) {
+              body += `## Python (${pythonReport.critical} critical)\n`;
+              pythonReport.updates
+                .filter(u => u.priority === 1)
+                .forEach(u => {
+                  body += `- **${u.package}**: ${u.current} → ${u.latest}\n`;
+                });
+              body += '\n';
+            }
+
+            body += '## Action Required\n';
+            body += '1. Review the full reports in [Actions](../../actions/runs/' + context.runId + ')\n';
+            body += '2. Run `uv sync --locked` to update Python dependencies\n';
+            body += '3. Run `npm audit fix` for Node.js dependencies\n';
+            body += '4. Test thoroughly before merging\n';
+
+            github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `🔴 ${steps.analyze.outputs.total_critical} Critical Vulnerabilities Found`,
+              body: body,
+              labels: ['security', 'dependencies', 'critical'],
+            });
+
+      - name: Create PR for safe updates
+        if: steps.analyze.outputs.critical != 'true'
+        uses: peter-evans/create-pull-request@v5
+        with:
+          commit-message: 'ci: update dependencies (automated scan)'
+          title: 'chore: update dependencies'
+          body: |
+            Automated dependency update scan completed.
+
+            See reports in Artifacts for details.
+
+            - [ ] Review changes
+            - [ ] Run full test suite
+            - [ ] Verify no regressions
+          branch: 'ci/dependency-updates'
+          delete-branch: true
+          labels: 'dependencies'
+
+      - name: Send Slack notification
+        if: always()
+        uses: slackapi/slack-github-action@v1.24.0
+        with:
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          payload: |
+            {
+              "text": "🔍 Dependency Scan Complete",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "Critical: ${{ steps.analyze.outputs.total_critical || 0 }}\nCheck: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+                  }
+                }
+              ]
+            }
+
+      - name: Upload consolidated report
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-report
+          path: reports/
+          retention-days: 90
+
+  # Job 5: Archive report to docs
+  archive:
+    needs: report
+    runs-on: ubuntu-latest
+    if: always()
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download report
+        uses: actions/download-artifact@v4
+        with:
+          name: dependency-audit-report
+          path: report-data
+
+      - name: Archive report
+        run: |
+          mkdir -p docs/dependency-reports
+
+          TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+          mkdir -p docs/dependency-reports/$TIMESTAMP
+
+          cp -r report-data/* docs/dependency-reports/$TIMESTAMP/
+
+          # Generate index
+          cat > docs/dependency-reports/index.md << 'EOF'
+          # Dependency Audit Reports
+
+          ## Recent Scans
+          EOF
+
+          ls -d docs/dependency-reports/*/ | sort -r | head -10 | while read dir; do
+            echo "- [$dir]($dir)" >> docs/dependency-reports/index.md
+          done
+
+      - name: Commit archived reports
+        run: |
+          git config user.email "bot@hercules.local"
+          git config user.name "Dependency Audit Bot"
+
+          git add docs/dependency-reports/
+          git commit -m "docs: archive dependency audit report" --allow-empty
+          git push
+        continue-on-error: true  # Don't fail if no changes

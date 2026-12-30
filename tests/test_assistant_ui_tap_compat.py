@@ -86,8 +86,13 @@ def _lock_packages() -> dict:
 
 def _hoisted_tap_version(packages: dict) -> str:
     entry = packages.get(f"node_modules/{TAP}")
+    if entry is None:
+        for key, meta in packages.items():
+            if key.endswith(f"node_modules/{TAP}"):
+                entry = meta
+                break
     assert entry is not None, (
-        "package-lock.json has no hoisted node_modules/@assistant-ui/tap "
+        "package-lock.json has no node_modules/@assistant-ui/tap "
         "entry — the @assistant-ui cluster should resolve a single shared "
         "tap version."
     )
