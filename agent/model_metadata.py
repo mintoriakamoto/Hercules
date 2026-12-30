@@ -1648,7 +1648,9 @@ def query_ollama_num_ctx(model: str, base_url: str, api_key: str = "") -> Option
             for key, value in model_info.items():
                 if "context_length" in key and isinstance(value, (int, float)):
                     return int(value)
-    except (ValueError):
+    except Exception:
+        # Unreachable, slow or non-Ollama server (httpx errors are not
+        # ValueError). Callers treat None as "unknown" and carry on.
         pass
     return None
 

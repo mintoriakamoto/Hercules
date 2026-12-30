@@ -1409,6 +1409,11 @@ def _select_child_model(
                 decision.confidence,
                 decision.cost_savings_estimate or 0,
             )
+            if getattr(decision, "is_fallback", False):
+                # The router selected nothing and is offering its built-in
+                # default, which is a cloud model name. The parent's model is
+                # known to work on this endpoint (it may be a local server).
+                return parent_agent.model
             return routed_model
         except Exception as e:
             logger.warning(

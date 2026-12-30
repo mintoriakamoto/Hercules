@@ -176,6 +176,10 @@ class RoutingDecision:
     # Per-tier reasoning_effort hint ('xhigh'/'high'/'low'/'off'), when the
     # config supplies one for the chosen tier. None by default → nothing passed.
     reasoning_effort: Optional[str] = None
+    # True when no model was actually selected and ``recommended_model`` is the
+    # hard-coded default. Callers that have a working model of their own (a
+    # delegating parent on a local endpoint, say) should keep it instead.
+    is_fallback: bool = False
 
 
 class TaskAwareModelRouter:
@@ -525,6 +529,7 @@ def _validate_routing_result(decision: RoutingDecision) -> RoutingDecision:
     # Ensure we always have a model
     if not decision.recommended_model:
         decision.recommended_model = _FALLBACK_MODEL
+        decision.is_fallback = True
         logger.warning(
             "Routing result had no model; using fallback: %s (tier=%s)",
             _FALLBACK_MODEL,
@@ -600,6 +605,7 @@ def route_task_to_model(
                 complexity=ReasoningComplexity.MODERATE,
                 confidence=0.5,
                 reasoning="Invalid task description; using fallback",
+                is_fallback=True,
             )
 
         # Security validation on task description
@@ -613,6 +619,7 @@ def route_task_to_model(
                 complexity=ReasoningComplexity.MODERATE,
                 confidence=0.3,
                 reasoning="Task failed security validation; using fallback",
+                is_fallback=True,
             )
 
         if available_tools < 0:
@@ -665,4 +672,5 @@ def route_task_to_model(
             complexity=ReasoningComplexity.MODERATE,
             confidence=0.3,
             reasoning=f"Routing failed: {str(e)[:100]}; using fallback",
+            is_fallback=True,
         )
