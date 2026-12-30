@@ -1075,9 +1075,12 @@ def _generate_elevenlabs(
     ElevenLabs = _import_elevenlabs()
 
     if vs_kwargs:
-        from elevenlabs import VoiceSettings
-
-        voice_settings = VoiceSettings(**vs_kwargs)
+        try:
+            from elevenlabs import VoiceSettings
+        except ImportError:
+            VoiceSettings = None
+        if VoiceSettings is not None:
+            voice_settings = VoiceSettings(**vs_kwargs)
     client = ElevenLabs(api_key=api_key)
 
     convert_kwargs: Dict[str, Any] = {
