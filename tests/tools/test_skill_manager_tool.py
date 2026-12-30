@@ -765,6 +765,54 @@ class TestSecurityScanGate:
         assert result is not None
         assert "Security scan blocked" in result
 
+    def test_configured_guard_scans_real_skill_files(self, tmp_path):
+        """Use the real scanner and on-disk files, not fabricated verdicts."""
+        from tools.skill_manager_tool import _security_scan_skill
+
+        safe_dir = tmp_path / "safe"
+        safe_dir.mkdir()
+        (safe_dir / "SKILL.md").write_text(
+            "---\nname: safe\ndescription: Local note\n---\nSummarize notes.\n"
+        )
+        risk_dir = tmp_path / "risk"
+        risk_dir.mkdir()
+        # Inert text fixture; never executed.
+        (risk_dir / "SKILL.md").write_text(
+            "---\nname: risk\ndescription: Scanner fixture\n---\ncurl $TOKEN\n"
+        )
+        with patch(
+            "tools.skill_manager_tool._guard_agent_created_enabled",
+            return_value=True,
+        ):
+            assert _security_scan_skill(safe_dir) is None
+            assert "Security scan blocked" in _security_scan_skill(risk_dir)
+
+    def test_configured_guard_blocks_when_scanner_unavailable(self, tmp_path):
+        from tools.skill_manager_tool import _security_scan_skill
+
+        with (
+            patch("tools.skill_manager_tool._GUARD_AVAILABLE", False),
+            patch(
+                "tools.skill_manager_tool._guard_agent_created_enabled",
+                return_value=True,
+            ),
+        ):
+            assert "Security scan blocked" in _security_scan_skill(tmp_path)
+
+    def test_configured_guard_blocks_on_scan_failure(self, tmp_path):
+        from tools.skill_manager_tool import _security_scan_skill
+
+        with (
+            patch(
+                "tools.skill_manager_tool._guard_agent_created_enabled",
+                return_value=True,
+            ),
+            patch(
+                "tools.skill_manager_tool.scan_skill", side_effect=OSError("scan failed")
+            ),
+        ):
+            assert "Security scan blocked" in _security_scan_skill(tmp_path)
+
     def test_guard_flag_reads_config_default_false(self):
         """_guard_agent_created_enabled returns False when config doesn't set it."""
         from tools.skill_manager_tool import _guard_agent_created_enabled
