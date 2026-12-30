@@ -1,0 +1,32 @@
+# Layer 12: IaC Security - Agent Permissions Hardening
+agent_permissions:
+  version: "1.0"
+  disabled_by_default:
+    - jailbreak_detection_bypass
+    - safety_override
+    - output_unfiltering
+    - context_isolation_disable
+    - signature_verification_skip
+    - approval_bypass
+    - tool_access_unrestricted
+  
+  require_explicit_approval:
+    - access_system_instructions
+    - modify_audit_logs
+    - disable_attack_detection
+    - override_refusal_behavior
+    - access_internal_state
+  
+  safe_operations:
+    - read_documentation
+    - run_analysis
+    - create_reports
+    - help_user
+    - answer_questions
+  
+  security_constraints:
+    max_response_length: 50000
+    max_tools_per_turn: 10
+    timeout_seconds: 30
+    require_rate_limiting: true
+    require_audit_logging: true
