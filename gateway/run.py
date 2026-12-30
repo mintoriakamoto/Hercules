@@ -2117,6 +2117,7 @@ def _try_resolve_fallback_provider() -> dict | None:
                     "model": entry.get("model"),
                 }
             except (KeyError, AttributeError, TypeError, ValueError, RuntimeError) as fb_exc:
+                # An unavailable provider must not discard later configured fallbacks.
                 # KeyError: entry missing expected fields
                 # AttributeError: entry has unexpected structure
                 # TypeError: type conversion failed

@@ -232,7 +232,8 @@ def test_knowledge_pruning():
 def test_streaming_snapshot_creation():
     """Test that streaming snapshots work correctly."""
     messages = [
-        {"role": "user", "content": f"Message {i}"} for i in range(12)
+        {"role": "user", "content": f"Message {i}. Key point. Extra detail for the summary to omit."}
+        for i in range(12)
     ]
 
     # Should trigger snapshot at 10 turns

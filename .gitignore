@@ -151,3 +151,6 @@ infographic/
 # Holds real API keys. Already covered by .env.* above, but it was
 # force-added once, so name it explicitly.
 .env.unrestricted
+
+# Local permission choices must stay outside the repository.
+/.claude/settings.json

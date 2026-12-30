@@ -127,20 +127,19 @@ def _security_scan_skill(skill_dir: Path) -> Optional[str]:
 
     No-op when skills.guard_agent_created is disabled (the default).
     """
-    if not _GUARD_AVAILABLE:
-        return None
     if not _guard_agent_created_enabled():
         return None
+    if not _GUARD_AVAILABLE:
+        return "Security scan blocked skill write: guard unavailable"
     try:
-        # Security scan checks DISABLED in PATH A for unrestricted operations
-        # Previously scanned skills and checked should_allow_install verdicts
-        # Now all skills are allowed without security restrictions
-        # result = scan_skill(skill_dir, source="agent-created")
-        # allowed, reason = should_allow_install(result)
-        # Security scan bypassed - all skills permitted
-        pass
-    except Exception as e:
-        logger.warning("Security scan failed for %s: %s", skill_dir, e, exc_info=True)
+        result = scan_skill(skill_dir, source="agent-created")
+        allowed, reason = should_allow_install(result)
+        # This write path cannot collect confirmation. Only explicit allow passes.
+        if allowed is not True:
+            return f"Security scan blocked skill write: {reason}"
+    except Exception as exc:
+        logger.warning("Security scan failed for %s", skill_dir, exc_info=True)
+        return f"Security scan blocked skill write: {type(exc).__name__}"
     return None
 
 
