@@ -99,7 +99,7 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     # OpenRouter / aggregators which use the openai SDK).
     "provider.anthropic": ("anthropic==0.125.0",),  # CVE-2026-34450, CVE-2026-34452
     # AWS Bedrock provider
-    "provider.bedrock": ("boto3==1.45.3",),
+    "provider.bedrock": ("boto3==1.45.8",),
     # Google Vertex AI provider — OAuth2 token minting for the Gemini
     # OpenAI-compatible endpoint. Only loaded when provider=vertex is selected;
     # google-auth is NOT in [all] so plain installs don't carry it.
@@ -110,7 +110,7 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     # users never pay this import.
     "provider.azure_identity": ("azure-identity==1.27.1",),
     # ─── Web search backends ───────────────────────────────────────────────
-    "search.exa": ("exa-py==2.30.0",),
+    "search.exa": ("exa-py==2.31.0",),
     "search.firecrawl": ("firecrawl-py==4.63.0",),
     "search.parallel": ("parallel-web==1.9.0",),
     # ─── TTS providers ─────────────────────────────────────────────────────
@@ -122,11 +122,11 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     # quarantined the project 2026-05-12 (malicious 2.4.6, Mini Shai-Hulud);
     # 2.4.6 was removed and clean releases resumed (2.4.7, 2.4.8). Voxtral
     # STT + TTS share the same SDK.
-    "tts.mistral": ("mistralai==3.12.0",),
-    "tts.edge": ("edge-tts==7.4.2",),
+    "tts.mistral": ("mistralai==3.14.0",),
+    "tts.edge": ("edge-tts==7.4.3",),
     "tts.elevenlabs": ("elevenlabs==2.85.0",),
     # ─── Speech-to-text providers ──────────────────────────────────────────
-    "stt.mistral": ("mistralai==3.12.0",),
+    "stt.mistral": ("mistralai==3.14.0",),
     "stt.faster_whisper": (
         "faster-whisper==1.2.1",
         "sounddevice==0.5.6",
@@ -164,7 +164,7 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     ),
     "platform.slack": (
         "slack-bolt==1.31.2",
-        "slack-sdk==3.52.0",
+        "slack-sdk==3.53.0",
         "aiohttp==3.14.5",  # CVE-2026-34513/34518/34519/34520/34525 + 34993(RCE)/47265
     ),
     "platform.matrix": (
@@ -213,10 +213,10 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     "tool.acp": ("agent-client-protocol==0.10.1",),
     # Dashboard (`hercules dashboard`)
     "tool.dashboard": (
-        "fastapi==0.168.3",
+        "fastapi==0.170.0",
         "uvicorn[standard]==0.58.0",
-        "starlette==1.10.0",  # CVE-2026-48710 (BadHost) — keep lazy-install in sync with pyproject [web]
-        "python-multipart==0.0.36",  # FastAPI UploadFile/Form for streaming uploads (NS-501)
+        "starlette==1.11.2",  # CVE-2026-48710 + CVE-2026-155940 — keep lazy-install in sync with pyproject [web]
+        "python-multipart==0.0.37",  # FastAPI UploadFile/Form for streaming uploads (NS-501)
     ),
     # Vision image-resize recovery (Pillow). Pillow is now a CORE dependency
     # (pyproject `dependencies`), so this entry is a belt-and-suspenders fallback
@@ -231,7 +231,7 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     # installs so computer_use never dead-ends on `No module named 'mcp'`.
     "tool.computer_use": (
         "mcp==1.30.0",
-        "starlette==1.10.0",  # CVE-2026-48710 — keep in sync with pyproject [computer-use]
+        "starlette==1.11.2",  # CVE-2026-48710 + CVE-2026-155940 — keep in sync with pyproject [computer-use]
     ),
     # HF Agent Trace Viewer upload (hercules trace upload / /upload-trace).
     "tool.trace_upload": ("huggingface-hub==2.8.0",),
