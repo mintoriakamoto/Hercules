@@ -331,7 +331,8 @@ class LangfuseObserver:
             kwargs["comment"] = comment
 
         try:
-            self.client.score(**kwargs)
+            _score_fn = getattr(self.client, "create_score", None) or self.client.score
+            _score_fn(**kwargs)
             return True
         except Exception as exc:
             logger.warning(f"[Langfuse] Scoring failed: {exc}")

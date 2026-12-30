@@ -1149,7 +1149,7 @@ class TestScoreTrace:
         scored = []
 
         class _Client:
-            def score(self, **kw):
+            def create_score(self, **kw):
                 scored.append(kw)
 
         monkeypatch.setattr(mod, "_get_langfuse", lambda: _Client())
@@ -1165,7 +1165,7 @@ class TestScoreTrace:
         scored = []
 
         class _Client:
-            def score(self, **kw):
+            def create_score(self, **kw):
                 scored.append(kw)
 
         monkeypatch.setattr(mod, "_get_langfuse", lambda: _Client())
@@ -1182,7 +1182,7 @@ class TestScoreTrace:
         scored = []
 
         class _Client:
-            def score(self, **kw):
+            def create_score(self, **kw):
                 scored.append(kw)
 
         monkeypatch.setattr(mod, "_get_langfuse", lambda: _Client())
@@ -1211,7 +1211,7 @@ class TestOnSessionEnd:
         scored = []
 
         class _Client:
-            def score(self, **kw):
+            def create_score(self, **kw):
                 scored.append(kw)
 
         monkeypatch.setattr(mod, "_get_langfuse", lambda: _Client())
@@ -1235,7 +1235,7 @@ class TestOnSessionEnd:
         scored = []
 
         class _Client:
-            def score(self, **kw):
+            def create_score(self, **kw):
                 scored.append(kw)
 
         monkeypatch.setattr(mod, "_get_langfuse", lambda: _Client())
@@ -1258,7 +1258,7 @@ class TestOnSessionEnd:
         scored = []
 
         class _Client:
-            def score(self, **kw):
+            def create_score(self, **kw):
                 scored.append(kw)
 
         monkeypatch.setattr(mod, "_get_langfuse", lambda: _Client())

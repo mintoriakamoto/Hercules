@@ -234,6 +234,14 @@ client.create_collection(
     strict_mode_config={"require_tenant_filter": True}  # rejects queries without tenant filter
 )
 
+# Create a tenant-aware payload index — required for require_tenant_filter enforcement
+client.create_payload_index(
+    collection_name="multi_tenant",
+    field_name="tenant_id",
+    field_schema=PayloadSchemaType.KEYWORD,
+    is_tenant=True,
+)
+
 # This search FAILS (no tenant filter):
 # client.search(collection_name="multi_tenant", query_vector=q, limit=10)
 # ValueError: query requires a tenant filter

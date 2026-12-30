@@ -347,14 +347,14 @@ Step   Reward    Reward_Std   KL
 
 ## Advanced patterns
 
-### 0. AsyncGRPO with tree attention packing (TRL ≥ 1.21)
+### 0. AsyncGRPO (TRL ≥ 1.21)
 
-TRL 1.21+ introduces **AsyncGRPO** — an asynchronous variant of GRPO that overlaps generation and training for higher GPU utilization. Combined with **tree attention packing** (`packing="tree"`), it packs multiple completions from the same prompt into a single sequence using a tree-shaped attention mask, reducing padding waste and improving throughput by 1.5–2×.
+TRL 1.21+ introduces **AsyncGRPO** — an asynchronous variant of GRPO that overlaps generation and training for higher GPU utilization, improving throughput by 1.5–2×. Use `AsyncGRPOConfig` and `AsyncGRPOTrainer` (separate from the synchronous `GRPOConfig`/`GRPOTrainer`).
 
 ```python
-from trl import GRPOConfig, GRPOTrainer
+from trl import AsyncGRPOConfig, AsyncGRPOTrainer
 
-training_args = GRPOConfig(
+training_args = AsyncGRPOConfig(
     output_dir="outputs/async-grpo",
     learning_rate=5e-6,
     per_device_train_batch_size=4,
@@ -362,15 +362,9 @@ training_args = GRPOConfig(
     max_prompt_length=256,
     max_completion_length=512,
     bf16=True,
-
-    # AsyncGRPO: overlap generation and training
-    async_implementation="trl",
-
-    # Tree attention: pack completions sharing a prompt
-    packing="tree",
 )
 
-trainer = GRPOTrainer(
+trainer = AsyncGRPOTrainer(
     model=model,
     processing_class=tokenizer,
     reward_funcs=[format_reward, correctness_reward],

@@ -1367,7 +1367,8 @@ def score_trace(
         kwargs["config_id"] = config_id
 
     try:
-        client.score(**kwargs)
+        _score_fn = getattr(client, "create_score", None) or client.score
+        _score_fn(**kwargs)
         _debug(f"scored trace {resolved_trace_id}: {name}={value}")
         return True
     except Exception as exc:  # pragma: no cover - fail-open

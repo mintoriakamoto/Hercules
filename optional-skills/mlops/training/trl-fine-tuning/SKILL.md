@@ -316,11 +316,6 @@ config = GRPOConfig(
     learning_rate=1e-5,
     num_generations=4,  # Generate 4 completions per prompt
     max_new_tokens=128,
-
-    # TRL 1.21+: AsyncGRPO overlaps generation and training
-    async_implementation="trl",
-    # Tree attention packs completions sharing a prompt (1.5–2× throughput)
-    packing="tree",
 )
 ```
 
@@ -352,23 +347,22 @@ trl grpo \
     --num_generations 4
 ```
 
-**AsyncGRPO with tree attention (TRL 1.21+)**:
+**AsyncGRPO (TRL 1.21+)**:
 
-Tree attention packs all generations for a prompt into a single sequence using a block-diagonal attention mask — ~48% faster training, ~48% less VRAM:
+Overlaps generation and training for higher GPU utilization — ~48% faster training, ~48% less VRAM:
 
 ```python
-from trl import GRPOConfig, GRPOTrainer
+from trl import AsyncGRPOConfig, AsyncGRPOTrainer
 
-config = GRPOConfig(
+config = AsyncGRPOConfig(
     output_dir="model-async-grpo",
-    packing="tree",  # Tree attention: pack generations per sequence
     num_generations=8,
     per_device_train_batch_size=1,
     learning_rate=1e-5,
     max_new_tokens=256,
 )
 
-trainer = GRPOTrainer(
+trainer = AsyncGRPOTrainer(
     model="Qwen/Qwen2-0.5B-Instruct",
     reward_funcs=reward_function,
     args=config,

@@ -210,14 +210,14 @@ accelerator = Accelerator(
 )
 ```
 
-**AutoEP (Automatic Expert Parallelism)** — for Mixture-of-Experts (MoE) models, DeepSpeed 0.20.4+ automatically distributes experts across GPUs without manual expert-parallel configuration:
+**AutoEP (Automatic Expert Parallelism)** — for Mixture-of-Experts (MoE) models, DeepSpeed 0.20.4+ automatically distributes experts across GPUs. Configure via the `expert_parallel` section:
 ```python
 ds_config = {
     "bf16": {"enabled": True},
     "zero_optimization": {"stage": 3},
-    "auto_ep": {
+    "expert_parallel": {
         "enabled": True,
-        "num_experts": 8,
+        "autoep_size": 8,
     }
 }
 ```

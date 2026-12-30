@@ -1072,6 +1072,11 @@ def _generate_elevenlabs(
                 pass
     if _vs_bool is not None:
         vs_kwargs["use_speaker_boost"] = _config_bool(_vs_bool)
+    if speed is not None:
+        try:
+            vs_kwargs["speed"] = float(speed)
+        except (TypeError, ValueError):
+            pass
     ElevenLabs = _import_elevenlabs()
 
     if vs_kwargs:
@@ -1091,11 +1096,6 @@ def _generate_elevenlabs(
     }
     if voice_settings is not None:
         convert_kwargs["voice_settings"] = voice_settings
-    if speed is not None:
-        try:
-            convert_kwargs["speed"] = float(speed)
-        except (TypeError, ValueError):
-            pass
 
     audio_generator = client.text_to_speech.convert(**convert_kwargs)
 
