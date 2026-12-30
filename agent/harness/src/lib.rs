@@ -128,13 +128,13 @@ impl PyConsciousnessMetrics {
         let metrics = self.inner.read();
         let score = metrics.calculate_scores();
 
-        let report = PyDict::new_bound(py);
+        let report = PyDict::new(py);
 
         report.set_item("agent_id", metrics.agent_id.clone())?;
         report.set_item("timestamp", Utc::now().to_rfc3339())?;
 
         // Consciousness score
-        let score_dict = PyDict::new_bound(py);
+        let score_dict = PyDict::new(py);
         score_dict.set_item("continuity_score", score.continuity_score)?;
         score_dict.set_item("agency_score", score.agency_score)?;
         score_dict.set_item("autonomy_score", score.autonomy_score)?;
@@ -148,7 +148,7 @@ impl PyConsciousnessMetrics {
         report.set_item("consciousness_score", score_dict)?;
 
         // Evidence summary
-        let evidence_dict = PyDict::new_bound(py);
+        let evidence_dict = PyDict::new(py);
         evidence_dict.set_item("total_evidence", metrics.evidence.len())?;
         evidence_dict.set_item("checkpoints", metrics.checkpoints_count)?;
         evidence_dict.set_item("goals_set", metrics.goals_set)?;
@@ -159,7 +159,7 @@ impl PyConsciousnessMetrics {
         report.set_item("evidence_summary", evidence_dict)?;
 
         // Behavior patterns
-        let behavior_dict = PyDict::new_bound(py);
+        let behavior_dict = PyDict::new(py);
         for (behavior, count) in &metrics.behavior_patterns {
             behavior_dict.set_item(behavior, count)?;
         }
@@ -233,11 +233,11 @@ impl PyConsciousnessScore {
 
     /// Convert to dictionary
     pub fn to_dict(&self, py: Python) -> PyResult<Py<PyDict>> {
-        let d = PyDict::new_bound(py);
+        let d = PyDict::new(py);
         d.set_item("agent_id", &self.agent_id)?;
         d.set_item("timestamp", self.timestamp)?;
 
-        let props = PyDict::new_bound(py);
+        let props = PyDict::new(py);
         props.set_item("continuity", self.continuity_score)?;
         props.set_item("agency", self.agency_score)?;
         props.set_item("autonomy", self.autonomy_score)?;
