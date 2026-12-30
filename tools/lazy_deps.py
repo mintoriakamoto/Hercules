@@ -124,7 +124,7 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     # STT + TTS share the same SDK.
     "tts.mistral": ("mistralai==3.14.0",),
     "tts.edge": ("edge-tts==7.4.3",),
-    "tts.elevenlabs": ("elevenlabs==2.85.0",),
+    "tts.elevenlabs": ("elevenlabs==2.86.0",),
     # ─── Speech-to-text providers ──────────────────────────────────────────
     "stt.mistral": ("mistralai==3.14.0",),
     "stt.faster_whisper": (
@@ -135,8 +135,8 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     # ─── Image generation backends ─────────────────────────────────────────
     "image.fal": ("fal-client==1.1.1",),
     # ─── Memory providers ──────────────────────────────────────────────────
-    "memory.honcho": ("honcho-ai==2.11.0",),
-    "memory.hindsight": ("hindsight-client==1.3.2",),
+    "memory.honcho": ("honcho-ai==2.12.0",),
+    "memory.hindsight": ("hindsight-client==1.4.1",),
     # supermemory + mem0 are opt-in cloud memory providers with their own
     # SDKs. On the published Docker image the agent venv is sealed
     # (HERCULES_DISABLE_LAZY_INSTALLS=1) and lazy installs are redirected to the
@@ -260,15 +260,15 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     ),
     # Fine-tuning and training — DPO, GRPO, SFT, memory-efficient training.
     "ml.fine_tuning": (
-        "trl==1.20.0",
+        "trl==1.21.0",
         "datasets==5.2.0",
         "accelerate==1.16.0",
-        "deepspeed==0.20.3",
+        "deepspeed==0.20.4",
     ),
     # Vector databases and RAG — semantic search, embeddings, retrieval.
     "ml.vector_dbs": (
         "sentence-transformers==6.3.0",
-        "qdrant-client==1.20.1",
+        "qdrant-client==1.21.0",
         "pinecone-client==6.0.0",
         "chromadb==1.5.9",
         "faiss-cpu==1.16.1",
@@ -278,7 +278,7 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
         "guidance==0.3.1",
         "instructor==1.18.0",
         "pydantic-ai==2.31.1",
-        "langfuse==5.3.0",
+        "langfuse==5.4.0",
     ),
     # Inference optimization — fast serving, quantization, conversion.
     "ml.inference_optimization": (
@@ -289,7 +289,7 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     # Multi-agent orchestration — autonomous agents, team coordination.
     "ml.multi_agent": (
         "autogen-agentchat==0.7.5",
-        "smolagents==1.26.1",
+        "smolagents==1.26.2",
         "gpt4all==2.8.2",
     ),
 }
@@ -551,7 +551,7 @@ def _pkg_name_from_spec(spec: str) -> str:
 def _specifier_from_spec(spec: str) -> str:
     """Extract just the version-specifier portion of a pip spec.
 
-    ``"honcho-ai==2.11.0"`` → ``"==2.0.1"``
+    ``"honcho-ai==2.12.0"`` → ``"==2.12.0"``
     ``"mautrix[encryption]>=0.20,<1"`` → ``">=0.20,<1"``
     ``"package"`` → ``""`` (no version constraint)
     """
