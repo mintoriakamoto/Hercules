@@ -1520,7 +1520,7 @@ class TestLazyMcpInstall:
 
         assert lazy_deps.feature_specs("tool.computer_use") == (
             "mcp==1.30.0",
-            "starlette==1.10.0",
+            "starlette==1.11.2",
         )
 
     def test_start_lazy_installs_mcp(self):

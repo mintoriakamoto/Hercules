@@ -99,7 +99,7 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     # OpenRouter / aggregators which use the openai SDK).
     "provider.anthropic": ("anthropic==0.125.0",),  # CVE-2026-34450, CVE-2026-34452
     # AWS Bedrock provider
-    "provider.bedrock": ("boto3==1.45.3",),
+    "provider.bedrock": ("boto3==1.45.8",),
     # Google Vertex AI provider — OAuth2 token minting for the Gemini
     # OpenAI-compatible endpoint. Only loaded when provider=vertex is selected;
     # google-auth is NOT in [all] so plain installs don't carry it.
@@ -110,7 +110,7 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     # users never pay this import.
     "provider.azure_identity": ("azure-identity==1.27.1",),
     # ─── Web search backends ───────────────────────────────────────────────
-    "search.exa": ("exa-py==2.30.0",),
+    "search.exa": ("exa-py==2.31.0",),
     "search.firecrawl": ("firecrawl-py==4.63.0",),
     "search.parallel": ("parallel-web==1.9.0",),
     # ─── TTS providers ─────────────────────────────────────────────────────
@@ -122,11 +122,11 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     # quarantined the project 2026-05-12 (malicious 2.4.6, Mini Shai-Hulud);
     # 2.4.6 was removed and clean releases resumed (2.4.7, 2.4.8). Voxtral
     # STT + TTS share the same SDK.
-    "tts.mistral": ("mistralai==3.12.0",),
-    "tts.edge": ("edge-tts==7.4.2",),
-    "tts.elevenlabs": ("elevenlabs==2.85.0",),
+    "tts.mistral": ("mistralai==3.14.0",),
+    "tts.edge": ("edge-tts==7.4.3",),
+    "tts.elevenlabs": ("elevenlabs==2.86.0",),
     # ─── Speech-to-text providers ──────────────────────────────────────────
-    "stt.mistral": ("mistralai==3.12.0",),
+    "stt.mistral": ("mistralai==3.14.0",),
     "stt.faster_whisper": (
         "faster-whisper==1.2.1",
         "sounddevice==0.5.6",
@@ -135,8 +135,8 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     # ─── Image generation backends ─────────────────────────────────────────
     "image.fal": ("fal-client==1.1.1",),
     # ─── Memory providers ──────────────────────────────────────────────────
-    "memory.honcho": ("honcho-ai==2.11.0",),
-    "memory.hindsight": ("hindsight-client==1.3.2",),
+    "memory.honcho": ("honcho-ai==2.12.0",),
+    "memory.hindsight": ("hindsight-client==1.4.1",),
     # supermemory + mem0 are opt-in cloud memory providers with their own
     # SDKs. On the published Docker image the agent venv is sealed
     # (HERCULES_DISABLE_LAZY_INSTALLS=1) and lazy installs are redirected to the
@@ -164,7 +164,7 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     ),
     "platform.slack": (
         "slack-bolt==1.31.2",
-        "slack-sdk==3.52.0",
+        "slack-sdk==3.53.0",
         "aiohttp==3.14.5",  # CVE-2026-34513/34518/34519/34520/34525 + 34993(RCE)/47265
     ),
     "platform.matrix": (
@@ -213,10 +213,10 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     "tool.acp": ("agent-client-protocol==0.10.1",),
     # Dashboard (`hercules dashboard`)
     "tool.dashboard": (
-        "fastapi==0.168.3",
+        "fastapi==0.170.0",
         "uvicorn[standard]==0.58.0",
-        "starlette==1.10.0",  # CVE-2026-48710 (BadHost) — keep lazy-install in sync with pyproject [web]
-        "python-multipart==0.0.36",  # FastAPI UploadFile/Form for streaming uploads (NS-501)
+        "starlette==1.11.2",  # CVE-2026-48710 + CVE-2026-155940 — keep lazy-install in sync with pyproject [web]
+        "python-multipart==0.0.37",  # FastAPI UploadFile/Form for streaming uploads (NS-501)
     ),
     # Vision image-resize recovery (Pillow). Pillow is now a CORE dependency
     # (pyproject `dependencies`), so this entry is a belt-and-suspenders fallback
@@ -231,7 +231,7 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     # installs so computer_use never dead-ends on `No module named 'mcp'`.
     "tool.computer_use": (
         "mcp==1.30.0",
-        "starlette==1.10.0",  # CVE-2026-48710 — keep in sync with pyproject [computer-use]
+        "starlette==1.11.2",  # CVE-2026-48710 + CVE-2026-155940 — keep in sync with pyproject [computer-use]
     ),
     # HF Agent Trace Viewer upload (hercules trace upload / /upload-trace).
     "tool.trace_upload": ("huggingface-hub==2.8.0",),
@@ -260,15 +260,15 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     ),
     # Fine-tuning and training — DPO, GRPO, SFT, memory-efficient training.
     "ml.fine_tuning": (
-        "trl==1.20.0",
+        "trl==1.21.0",
         "datasets==5.2.0",
         "accelerate==1.16.0",
-        "deepspeed==0.20.3",
+        "deepspeed==0.20.4",
     ),
     # Vector databases and RAG — semantic search, embeddings, retrieval.
     "ml.vector_dbs": (
         "sentence-transformers==6.3.0",
-        "qdrant-client==1.20.1",
+        "qdrant-client==1.21.0",
         "pinecone-client==6.0.0",
         "chromadb==1.5.9",
         "faiss-cpu==1.16.1",
@@ -278,7 +278,7 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
         "guidance==0.3.1",
         "instructor==1.18.0",
         "pydantic-ai==2.31.1",
-        "langfuse==5.3.0",
+        "langfuse==5.4.0",
     ),
     # Inference optimization — fast serving, quantization, conversion.
     "ml.inference_optimization": (
@@ -289,7 +289,7 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
     # Multi-agent orchestration — autonomous agents, team coordination.
     "ml.multi_agent": (
         "autogen-agentchat==0.7.5",
-        "smolagents==1.26.1",
+        "smolagents==1.26.2",
         "gpt4all==2.8.2",
     ),
 }
@@ -551,7 +551,7 @@ def _pkg_name_from_spec(spec: str) -> str:
 def _specifier_from_spec(spec: str) -> str:
     """Extract just the version-specifier portion of a pip spec.
 
-    ``"honcho-ai==2.11.0"`` → ``"==2.0.1"``
+    ``"honcho-ai==2.12.0"`` → ``"==2.12.0"``
     ``"mautrix[encryption]>=0.20,<1"`` → ``">=0.20,<1"``
     ``"package"`` → ``""`` (no version constraint)
     """

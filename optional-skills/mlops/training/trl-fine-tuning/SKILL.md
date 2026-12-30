@@ -1,6 +1,6 @@
 ---
 name: fine-tuning-with-trl
-description: "TRL: SFT, DPO, PPO, GRPO, reward modeling for LLM RLHF."
+description: "TRL: SFT, DPO, KTO, ORPO, PPO, GRPO, reward modeling for LLM RLHF."
 version: 1.0.0
 author: Orchestra Research
 license: MIT
@@ -8,7 +8,7 @@ dependencies: [trl, transformers, datasets, peft, accelerate, torch]
 platforms: [linux, macos, windows]
 metadata:
   hercules:
-    tags: [Post-Training, TRL, Reinforcement Learning, Fine-Tuning, SFT, DPO, PPO, GRPO, RLHF, Preference Alignment, HuggingFace]
+    tags: [Post-Training, TRL, Reinforcement Learning, Fine-Tuning, SFT, DPO, KTO, ORPO, PPO, GRPO, AsyncGRPO, RLHF, Preference Alignment, HuggingFace]
 
 ---
 
@@ -21,6 +21,10 @@ TRL provides post-training methods for aligning language models with human prefe
 **Installation**:
 ```bash
 pip install trl transformers datasets peft accelerate
+
+# Optional extras for advanced features
+pip install "trl[openreward]"  # OpenAI reward models for GRPO
+pip install "trl[liger]"       # Liger-Kernel fused ops (faster training)
 ```
 
 **Supervised Fine-Tuning** (instruction tuning):
@@ -311,7 +315,7 @@ config = GRPOConfig(
     num_train_epochs=1,
     learning_rate=1e-5,
     num_generations=4,  # Generate 4 completions per prompt
-    max_new_tokens=128
+    max_new_tokens=128,
 )
 ```
 
@@ -343,6 +347,102 @@ trl grpo \
     --num_generations 4
 ```
 
+**AsyncGRPO (TRL 1.21+)**:
+
+Overlaps generation and training for higher GPU utilization — ~48% faster training, ~48% less VRAM:
+
+```python
+from trl import AsyncGRPOConfig, AsyncGRPOTrainer
+
+config = AsyncGRPOConfig(
+    output_dir="model-async-grpo",
+    num_generations=8,
+    per_device_train_batch_size=1,
+    learning_rate=1e-5,
+    max_new_tokens=256,
+)
+
+trainer = AsyncGRPOTrainer(
+    model="Qwen/Qwen2-0.5B-Instruct",
+    reward_funcs=reward_function,
+    args=config,
+    train_dataset=dataset,
+)
+trainer.train()
+```
+
+> Requires FlashAttention 2+ for block-diagonal mask. Batch size 1 recommended — packing provides the parallelism. Not yet compatible with `vllm_server_kwargs`.
+
+### Workflow 4: Binary feedback alignment with KTO
+
+Align model using only binary (good/bad) feedback — no preference pairs needed.
+
+```
+KTO Training:
+- [ ] Step 1: Prepare binary feedback dataset
+- [ ] Step 2: Configure and train with KTOTrainer
+```
+
+**Dataset format** (prompt + completion + binary label):
+```json
+{"prompt": "Explain gravity", "completion": "Gravity is...", "label": true}
+{"prompt": "Explain gravity", "completion": "I don't know", "label": false}
+```
+
+**Train**:
+```python
+from trl import KTOTrainer, KTOConfig
+
+config = KTOConfig(
+    output_dir="model-kto",
+    per_device_train_batch_size=4,
+    learning_rate=5e-7,
+    beta=0.1,
+    max_prompt_length=512,
+    max_completion_length=512,
+)
+
+trainer = KTOTrainer(
+    model=model,
+    args=config,
+    train_dataset=kto_dataset,  # prompt, completion, label columns
+    processing_class=tokenizer,
+)
+trainer.train()
+```
+
+### Workflow 5: Combined SFT + alignment with ORPO
+
+ORPO combines supervised fine-tuning and preference alignment in a single training step — no separate SFT stage needed.
+
+```
+ORPO Training:
+- [ ] Step 1: Prepare preference dataset (same format as DPO)
+- [ ] Step 2: Configure and train with ORPOTrainer
+```
+
+**Train**:
+```python
+from trl.experimental.orpo import ORPOTrainer, ORPOConfig
+
+config = ORPOConfig(
+    output_dir="model-orpo",
+    per_device_train_batch_size=2,
+    learning_rate=5e-6,
+    beta=0.1,  # Odds ratio penalty weight
+    max_length=1024,
+    max_prompt_length=512,
+)
+
+trainer = ORPOTrainer(
+    model=model,
+    args=config,
+    train_dataset=preference_dataset,  # chosen/rejected pairs
+    processing_class=tokenizer,
+)
+trainer.train()
+```
+
 ## When to use vs alternatives
 
 **Use TRL when:**
@@ -355,6 +455,8 @@ trl grpo \
 **Method selection**:
 - **SFT**: Have prompt-completion pairs, want basic instruction following
 - **DPO**: Have preferences, want simple alignment (no reward model needed)
+- **KTO**: Have only binary feedback (good/bad), no preference pairs
+- **ORPO**: Want combined SFT + preference alignment in one step
 - **PPO**: Have reward model, need maximum control over RL
 - **GRPO**: Memory-constrained, want online RL
 - **Reward Model**: Building RLHF pipeline, need to score generations
@@ -428,6 +530,10 @@ config = PPOConfig(
 **DPO variants**: See [references/dpo-variants.md](references/dpo-variants.md) for IPO, cDPO, RPO, and other DPO loss functions with recommended hyperparameters.
 
 **Reward modeling**: See [references/reward-modeling.md](references/reward-modeling.md) for outcome vs process rewards, Bradley-Terry loss, and reward model evaluation.
+
+**KTO training**: See [references/online-rl.md](references/online-rl.md) for KTO setup with binary feedback datasets.
+
+**ORPO training**: See [references/dpo-variants.md](references/dpo-variants.md) for ORPO combined SFT+alignment.
 
 **Online RL methods**: See [references/online-rl.md](references/online-rl.md) for PPO, GRPO, RLOO, and OnlineDPO with detailed configurations.
 

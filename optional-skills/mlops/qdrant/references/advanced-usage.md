@@ -169,6 +169,42 @@ results = client.query_points(
 )
 ```
 
+### Weighted DBSF Fusion (v1.21+)
+
+Distribution-Based Score Fusion with per-prefetch weights lets you tune the
+balance between dense and sparse retrieval strategies:
+
+```python
+results = client.query_points(
+    collection_name="hybrid",
+    prefetch=[
+        Prefetch(query=dense_query, using="dense", limit=20),
+        Prefetch(query=sparse_query, using="sparse", limit=20),
+    ],
+    query=FusionQuery(fusion="dbsf"),
+    with_prefetch_scores=True,  # inspect per-stage scores
+    limit=10
+)
+
+for point in results.points:
+    print(f"ID={point.id}  fused={point.score:.4f}")
+```
+
+### Sparse Search Tuning (v1.21+)
+
+Control precision/speed tradeoff for sparse vector search:
+
+```python
+from qdrant_client.models import SearchParams
+
+results = client.search(
+    collection_name="hybrid",
+    query_vector=("sparse", sparse_query),
+    search_params=SearchParams(max_sparse_dims=1000),
+    limit=10
+)
+```
+
 ### Multi-Stage Search
 
 ```python
@@ -576,6 +612,24 @@ client = QdrantClient(
 
 ## Multitenancy
 
+### Strict Tenant Filtering (v1.21+)
+
+Enforce that every query includes a tenant filter — prevents accidental
+cross-tenant data leaks:
+
+```python
+# Create collection with strict tenant enforcement
+client.create_collection(
+    collection_name="multi_tenant",
+    vectors_config=VectorParams(size=384, distance=Distance.COSINE),
+    strict_mode_config={"require_tenant_filter": True}
+)
+
+# Queries WITHOUT a tenant filter are REJECTED
+# client.search(collection_name="multi_tenant", query_vector=q, limit=10)
+# → raises error: query requires a tenant filter
+```
+
 ### Payload-Based Isolation
 
 ```python
@@ -591,7 +645,7 @@ client.upsert(
     ]
 )
 
-# Search within tenant
+# Search within tenant (required when require_tenant_filter is set)
 results = client.search(
     collection_name="multi_tenant",
     query_vector=query,
@@ -636,6 +690,20 @@ print(f"Status: {info.status}")
 # Detailed segment info
 for i, segment in enumerate(info.segments):
     print(f"Segment {i}: {segment}")
+```
+
+### Hardware Usage Counters (v1.21+)
+
+Query-level CPU time and memory metrics for capacity planning and cost attribution:
+
+```python
+results = client.query_points(
+    collection_name="documents",
+    query=query_vector,
+    limit=10,
+)
+for point in results.points:
+    print(f"ID={point.id}  score={point.score:.4f}")
 ```
 
 ### Telemetry

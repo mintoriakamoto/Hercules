@@ -40,6 +40,14 @@ except Exception:  # pragma: no cover - fail-open when optional dep is missing
     Langfuse = None
     propagate_attributes = None
 
+try:
+    from langfuse import observe as _langfuse_observe
+except Exception:
+    try:
+        from langfuse.decorators import observe as _langfuse_observe
+    except Exception:  # pragma: no cover
+        _langfuse_observe = None
+
 
 @dataclass
 class TraceState:
@@ -55,6 +63,7 @@ class TraceState:
 
 _STATE_LOCK = threading.Lock()
 _TRACE_STATE: Dict[str, TraceState] = {}
+_COMPLETED_TRACE_IDS: Dict[str, str] = {}
 # Hard cap on live trace state. Each turn keys _TRACE_STATE by a unique
 # turn_id, and an entry is normally reclaimed by _finish_trace when a turn
 # ends cleanly (final response has content and no tool calls). A turn that
@@ -838,6 +847,8 @@ def _finish_trace(task_key: str, *, output: Any = None) -> None:
 
     with _STATE_LOCK:
         state = _TRACE_STATE.pop(task_key, None)
+        if state is not None:
+            _COMPLETED_TRACE_IDS[task_key] = state.trace_id
     if state is None:
         return
 
@@ -1299,6 +1310,226 @@ def on_post_tool_call(
     )
 
 
+# ---------------------------------------------------------------------------
+# Scoring — attach quality scores to traces (Langfuse SDK 5.4+)
+# ---------------------------------------------------------------------------
+
+
+def score_trace(
+    *,
+    trace_id: str = "",
+    task_id: str = "",
+    session_id: str = "",
+    turn_id: str = "",
+    name: str = "quality",
+    value: Any = None,
+    data_type: str = "",
+    comment: str = "",
+    observation_id: str = "",
+    config_id: str = "",
+    **_: Any,
+) -> bool:
+    """Score a trace or observation in Langfuse.
+
+    Looks up the trace by explicit ``trace_id`` or resolves it from
+    ``task_id``/``session_id``/``turn_id`` via the in-process state map.
+
+    Returns ``True`` if the score was submitted, ``False`` otherwise.
+    """
+    client = _get_langfuse()
+    if client is None:
+        return False
+
+    resolved_trace_id = trace_id
+    if not resolved_trace_id:
+        task_key = _trace_key(task_id, session_id, turn_id=turn_id)
+        with _STATE_LOCK:
+            state = _TRACE_STATE.get(task_key)
+        if state is not None:
+            resolved_trace_id = state.trace_id
+
+    if not resolved_trace_id:
+        _debug(f"score_trace: no trace found for {task_id}/{session_id}/{turn_id}")
+        return False
+
+    kwargs: Dict[str, Any] = {
+        "trace_id": resolved_trace_id,
+        "name": name,
+        "value": value,
+    }
+    if data_type:
+        kwargs["data_type"] = data_type
+    if comment:
+        kwargs["comment"] = comment
+    if observation_id:
+        kwargs["observation_id"] = observation_id
+    if config_id:
+        kwargs["config_id"] = config_id
+
+    try:
+        _score_fn = getattr(client, "create_score", None) or client.score
+        _score_fn(**kwargs)
+        _debug(f"scored trace {resolved_trace_id}: {name}={value}")
+        return True
+    except Exception as exc:  # pragma: no cover - fail-open
+        _debug(f"score_trace failed: {exc}")
+        return False
+
+
+def on_session_end(
+    *,
+    session_id: str = "",
+    task_id: str = "",
+    turn_id: str = "",
+    completed: bool = False,
+    interrupted: bool = False,
+    **_: Any,
+) -> None:
+    """Auto-score the session trace on session end.
+
+    Records a categorical ``session_status`` score (completed / interrupted /
+    unknown) on the trace so the value appears in Langfuse analytics.  The
+    hook receives ``completed`` and ``interrupted`` flags from
+    ``agent/turn_finalizer.py``; derive status from those.
+    """
+    client = _get_langfuse()
+    if client is None:
+        return
+
+    task_key = _trace_key(task_id, session_id, turn_id=turn_id)
+    with _STATE_LOCK:
+        state = _TRACE_STATE.get(task_key)
+        tid = state.trace_id if state else _COMPLETED_TRACE_IDS.pop(task_key, None)
+    if tid is None:
+        return
+
+    if interrupted:
+        status = "interrupted"
+    elif completed:
+        status = "completed"
+    else:
+        status = "unknown"
+
+    score_trace(
+        trace_id=tid,
+        name="session_status",
+        value=status,
+        data_type="CATEGORICAL",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Prompt management — fetch versioned prompts from Langfuse (SDK 5.4+)
+# ---------------------------------------------------------------------------
+
+
+def get_prompt(
+    name: str,
+    *,
+    version: Optional[int] = None,
+    label: str = "",
+    cache_ttl_seconds: int = 300,
+    fallback: str = "",
+) -> Optional[str]:
+    """Fetch a prompt template from Langfuse prompt management.
+
+    Returns the compiled prompt string, or ``fallback`` if Langfuse is
+    unavailable or the prompt does not exist.
+    """
+    client = _get_langfuse()
+    if client is None:
+        return fallback or None
+
+    kwargs: Dict[str, Any] = {"name": name}
+    if version is not None:
+        kwargs["version"] = version
+    if label:
+        kwargs["label"] = label
+    if cache_ttl_seconds:
+        kwargs["cache_ttl_seconds"] = cache_ttl_seconds
+
+    try:
+        prompt = client.get_prompt(**kwargs)
+        _debug(f"fetched prompt '{name}' (version={version}, label={label})")
+        return prompt
+    except Exception as exc:  # pragma: no cover - fail-open
+        _debug(f"get_prompt failed for '{name}': {exc}")
+        return fallback or None
+
+
+def compile_prompt(
+    name: str,
+    *,
+    variables: Optional[Dict[str, str]] = None,
+    version: Optional[int] = None,
+    label: str = "",
+    cache_ttl_seconds: int = 300,
+    fallback: str = "",
+) -> Optional[str]:
+    """Fetch and compile a Langfuse prompt template with variables.
+
+    Returns the rendered prompt string, or ``fallback`` if Langfuse is
+    unavailable or compilation fails.
+    """
+    prompt = get_prompt(
+        name,
+        version=version,
+        label=label,
+        cache_ttl_seconds=cache_ttl_seconds,
+        fallback=fallback,
+    )
+    if prompt is None:
+        return fallback or None
+
+    try:
+        return prompt.compile(**(variables or {}))
+    except Exception as exc:  # pragma: no cover - fail-open
+        _debug(f"compile_prompt failed for '{name}': {exc}")
+        return fallback or None
+
+
+# ---------------------------------------------------------------------------
+# @observe() decorator — re-exported from Langfuse SDK for function tracing
+# ---------------------------------------------------------------------------
+
+
+def observe(
+    name: Optional[str] = None,
+    *,
+    as_type: Optional[str] = None,
+):
+    """Decorator for automatic function-level tracing via Langfuse.
+
+    Wraps the Langfuse SDK ``@observe()`` decorator when available;
+    falls back to a passthrough (no-op) so decorated functions work
+    even when the SDK is not installed or credentials are missing.
+
+    Usage::
+
+        from plugins.observability.langfuse import observe
+
+        @observe(name="my-retrieval-step")
+        def retrieve_context(query: str) -> list:
+            ...
+
+        @observe(as_type="generation")
+        def call_llm(prompt: str) -> str:
+            ...
+    """
+    if _langfuse_observe is not None and _get_langfuse() is not None:
+        kwargs: Dict[str, Any] = {}
+        if name is not None:
+            kwargs["name"] = name
+        if as_type is not None:
+            kwargs["as_type"] = as_type
+        return _langfuse_observe(**kwargs)
+
+    def _passthrough(fn):
+        return fn
+
+    return _passthrough
+
+
 def register(ctx) -> None:
     # Register for both hook name variants so the plugin works across
     # Hercules versions.  pre_api_request / post_api_request fire per API
@@ -1309,3 +1540,4 @@ def register(ctx) -> None:
     ctx.register_hook("post_llm_call", on_post_llm_call)
     ctx.register_hook("pre_tool_call", on_pre_tool_call)
     ctx.register_hook("post_tool_call", on_post_tool_call)
+    ctx.register_hook("on_session_end", on_session_end)

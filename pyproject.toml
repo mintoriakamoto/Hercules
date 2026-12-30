@@ -47,7 +47,7 @@ dependencies = [
   # on 0.x (1.x+ is httpx2-only). Migrate both together.
   "openai==2.54.0",
   "certifi==2026.11.20",
-  "python-dotenv==1.2.4",
+  "python-dotenv==1.2.5",
   "fire==0.7.1",
   "httpx[socks]==0.28.1",
   "rich==15.0.0",
@@ -64,7 +64,7 @@ dependencies = [
   # Interactive CLI (prompt_toolkit is used directly by cli.py)
   "prompt_toolkit==3.0.53",
   # Cron scheduler (built-in feature — scheduled cron/interval jobs use croniter).
-  "croniter==8.0.0",
+  "croniter==8.0.1",
   # ``packaging`` is imported directly on three production paths but was never
   # declared, so it only reached users transitively (pip/uv pull it for other
   # tools). The slim official Docker image ships without it, where the
@@ -84,12 +84,15 @@ dependencies = [
   # (~108KB, no compiled extensions, no platform constraints), so unlike the
   # matrix extra's `mautrix`/`python-olm` it's safe to ship everywhere — keeps
   # it out of the lazy-install path that exists only for the heavy matrix deps.
-  "Markdown==3.11.4",
+  "Markdown==3.11.5",
   # Skills Hub (GitHub App JWT auth — optional, only needed for bot identity)
   "PyJWT[crypto]==2.15.1",  # PYSEC-2026-175/177/178/179; 2.15.0: GHSA-ffc3-869f-jxw9 (critical, HMAC key confusion) + GHSA-x33g-cr3x-6449/r6x4-923q-g947/9v7f-9g4p-ffgj
   # urllib3 2.7.0 fixes GHSA-mf9v-mfxr-j63j (decompression-bomb bypass)
   # and GHSA-qccp-gfcp-xxvc (header leak across origins).
-  "urllib3>=2.7.0,<3",
+  # 2.8.0 fixes CVE-2026-97687 (High, HTTPS proxy TLS config ignored),
+  # CVE-2026-97689 (High, unbounded chunk-size memory), CVE-2026-97688
+  # (Moderate, infinite loop in chunked Deflate streaming).
+  "urllib3>=2.8.0,<3",
   # cryptography is pulled in transitively by PyJWT[crypto]; pin it explicitly
   # so the WeCom/Weixin crypto paths can't drift below the CVE-fixed floor.
   "cryptography==51.0.1",  # CVE-2026-39892, CVE-2026-34073
@@ -149,26 +152,26 @@ dependencies = [
 anthropic = ["anthropic==0.125.0"]  # CVE-2026-34450, CVE-2026-34452
 # Web search backends — each only loaded when the user picks it as their
 # search provider (configured via `hercules tools` or config.yaml).
-exa = ["exa-py==2.30.0"]
+exa = ["exa-py==2.31.0"]
 firecrawl = ["firecrawl-py==4.63.0"]
 parallel-web = ["parallel-web==1.9.0"]
 # Image generation backends
 fal = ["fal-client==1.1.1"]
 # Edge TTS — default TTS provider but still optional (users can pick
 # ElevenLabs / OpenAI / MiniMax instead).
-edge-tts = ["edge-tts==7.4.2"]
+edge-tts = ["edge-tts==7.4.3"]
 modal = ["modal==1.7.1"]
 # Held on 0.x: daytona 1.0 removed daytona.common and 2.0 stopped exporting
 # CreateSandboxFromImageParams / Resources / SandboxState from the package
 # root, all of which tools/environments/daytona.py imports.
 daytona = ["daytona==0.242.0"]
-hindsight = ["hindsight-client==1.3.2"]
+hindsight = ["hindsight-client==1.4.1"]
 # pytest held at 9.0.x: 9.2 changes monkeypatch.setattr/teardown semantics that
 # the Discord and dashboard tests rely on.
-dev = ["debugpy==1.8.22", "pytest==9.0.3", "pytest-asyncio==1.5.0", "pytest-xdist==3.9.0", "mcp==1.30.0", "starlette==1.10.0", "ty==1.5.0", "ruff==0.17.8", "setuptools==84.2.1"]  # starlette: CVE-2026-48710; setuptools: latest <82 (torch >=2.11 caps setuptools<82); pytest-xdist: parallel test execution for Ryzen 9950X (14 workers)
-messaging = ["python-telegram-bot[webhooks]==22.8", "discord.py[voice]==2.7.1", "aiohttp==3.14.5", "brotlicffi==1.2.1.0", "slack-bolt==1.31.2", "slack-sdk==3.52.0", "qrcode==8.3.1"]  # aiohttp 3.14.1: CVE-2026-34513/34518/34519/34520/34525 + 34993(RCE)/47265
+dev = ["debugpy==1.8.22", "pytest==9.0.3", "pytest-asyncio==1.5.0", "pytest-xdist==3.9.0", "mcp==1.30.0", "starlette==1.11.2", "ty==1.5.0", "ruff==0.17.8", "setuptools==84.2.1"]  # starlette: CVE-2026-48710 + CVE-2026-155940; setuptools: latest <82 (torch >=2.11 caps setuptools<82); pytest-xdist: parallel test execution for Ryzen 9950X (14 workers)
+messaging = ["python-telegram-bot[webhooks]==22.8", "discord.py[voice]==2.7.1", "aiohttp==3.14.5", "brotlicffi==1.2.1.0", "slack-bolt==1.31.2", "slack-sdk==3.53.0", "qrcode==8.3.1"]  # aiohttp 3.14.1: CVE-2026-34513/34518/34519/34520/34525 + 34993(RCE)/47265
 cron = []  # croniter is now a core dependency; this extra kept for back-compat
-slack = ["slack-bolt==1.31.2", "slack-sdk==3.52.0", "aiohttp==3.14.5"]
+slack = ["slack-bolt==1.31.2", "slack-sdk==3.53.0", "aiohttp==3.14.5"]
 matrix = ["mautrix[encryption]==0.21.2", "aiosqlite==0.22.1", "asyncpg==0.32.0", "aiohttp-socks==0.12.0", "aiohttp==3.14.5"]  # aiohttp 3.14.1: CVE-2026-34993(RCE)/47265 + 34513/34518/34519/34520/34525 (mautrix/aiohttp-socks only cap aiohttp<4 / >=3.10, so pin the patched floor directly)
 # WeCom callback-mode adapter — parses untrusted XML POST bodies from
 # WeCom-controlled callback endpoints, so we use defusedxml (drop-in
@@ -177,7 +180,7 @@ matrix = ["mautrix[encryption]==0.21.2", "aiosqlite==0.22.1", "asyncpg==0.32.0",
 # here to keep the dependency local to wecom_callback's threat model.
 wecom = ["defusedxml==0.7.1"]
 cli = ["simple-term-menu==1.6.6"]
-tts-premium = ["elevenlabs==2.85.0"]
+tts-premium = ["elevenlabs==2.86.0"]
 voice = [
   # Local STT pulls in wheel-only transitive deps (ctranslate2, onnxruntime),
   # so keep it out of the base install for source-build packagers like Homebrew.
@@ -191,7 +194,7 @@ pty = [
   # any existing `pip install hercules-agent[pty]` invocations resolve cleanly
   # without pulling in extra packages.
 ]
-honcho = ["honcho-ai==2.11.0"]
+honcho = ["honcho-ai==2.12.0"]
 # Cloud memory providers — opt-in, lazy-installed via tools/lazy_deps.py
 # (memory.supermemory / memory.mem0) at first use. Exact pins MUST match the
 # LAZY_DEPS pins (enforced by tests/test_project_metadata.py). Deliberately
@@ -211,8 +214,9 @@ vision = ["opencv-python==5.1.0.95"]
 # `request.url` can be bypassed. We pin a patched Starlette directly in every
 # extra that exposes a Starlette-backed server surface so pip/uv can't resolve
 # a vulnerable pre-1.0.1 transitive. Bump in lockstep with uv.lock.
+# 1.11.1 fixes CVE-2026-155940 (Medium, CVSS 6.3).
 # mcp held on 1.x: 2.x changes the OAuth client API used by tools/mcp_oauth.py.
-mcp = ["mcp==1.30.0", "starlette==1.10.0"]  # starlette: CVE-2026-48710
+mcp = ["mcp==1.30.0", "starlette==1.11.2"]  # starlette: CVE-2026-48710, CVE-2026-155940
 nemo-relay = ["nemo-relay==1.0.0"]
 homeassistant = ["aiohttp==3.14.5"]
 sms = ["aiohttp==3.14.5"]
@@ -221,7 +225,7 @@ teams = ["microsoft-teams-apps==2.3.0", "aiohttp==3.14.5"]  # aiohttp 3.14.1: CV
 # The cua-driver binary itself is installed via `hercules tools` post-setup
 # (curl install script); this extra just pins the MCP client used to talk
 # to it, which is already provided by the `mcp` extra.
-computer-use = ["mcp==1.30.0", "starlette==1.10.0"]  # starlette: CVE-2026-48710
+computer-use = ["mcp==1.30.0", "starlette==1.11.2"]  # starlette: CVE-2026-48710 + CVE-2026-155940
 # Held at 0.10.x: 0.11 removed acp.schema.ModelInfo / SessionModelState,
 # which acp_adapter/server.py imports.
 acp = ["agent-client-protocol==0.10.1"]
@@ -233,8 +237,8 @@ acp = ["agent-client-protocol==0.10.1"]
 # tools/lazy_deps.py (stt.mistral / tts.mistral) at first use — deliberately
 # NOT re-added to [all] so a future quarantined release can't break fresh
 # installs (see [all] policy comment below).
-mistral = ["mistralai==3.12.0"]
-bedrock = ["boto3==1.45.3"]
+mistral = ["mistralai==3.14.0"]
+bedrock = ["boto3==1.45.8"]
 vertex = ["google-auth==2.63.7"]
 azure-identity = ["azure-identity==1.27.1"]
 termux = [
@@ -277,9 +281,9 @@ youtube = [
   "youtube-transcript-api==1.2.6",
 ]
 # `hercules dashboard` (localhost SPA + API).  Not in core to keep the default install lean.
-# starlette==1.0.1 pinned for CVE-2026-48710 (BadHost) — fastapi pulls Starlette
-# transitively and pre-1.0.1 is the vulnerable range. See the mcp extra above.
-web = ["fastapi==0.168.3", "uvicorn[standard]==0.58.0", "starlette==1.10.0", "python-multipart==0.0.36"]
+# starlette pinned for CVE-2026-48710 (BadHost, fixed in 1.0.1) and CVE-2026-155940
+# (fixed in 1.11.1) — fastapi pulls Starlette transitively. See the mcp extra above.
+web = ["fastapi==0.170.0", "uvicorn[standard]==0.58.0", "starlette==1.11.2", "python-multipart==0.0.37"]
 # Machine learning backends — for AI model inference, embeddings, and fine-tuning.
 # Lazy-installed when ML features are first used.
 ml = [
@@ -331,15 +335,15 @@ ml-extended = [
 ]
 # Fine-tuning and training frameworks — DPO, GRPO, SFT, memory-efficient training.
 fine-tuning = [
-  "trl==1.20.0",
+  "trl==1.21.0",
   "datasets==5.2.0",
   "accelerate==1.16.0",
-  "deepspeed==0.20.3",
+  "deepspeed==0.20.4",
 ]
 # Vector databases and RAG frameworks — semantic search, embeddings, retrieval.
 vector-dbs = [
   "sentence-transformers==6.3.0",
-  "qdrant-client==1.20.1",
+  "qdrant-client==1.21.0",
   "pinecone-client==6.0.0",
   "chromadb==1.5.9",
   "faiss-cpu==1.16.1",
@@ -349,7 +353,7 @@ prompt-engineering = [
   "guidance==0.3.1",
   "instructor==1.18.0",
   "pydantic-ai==2.31.1",
-  "langfuse==5.3.0",
+  "langfuse==5.4.0",
 ]
 # Inference optimization — fast LLM serving, quantization, model conversion.
 inference-optimization = [
@@ -360,7 +364,7 @@ inference-optimization = [
 # Multi-agent orchestration — autonomous agents, workflows, team coordination.
 multi-agent = [
   "autogen-agentchat==0.7.5",
-  "smolagents==1.26.1",
+  "smolagents==1.26.2",
   "gpt4all==2.8.2",
 ]
 all = [

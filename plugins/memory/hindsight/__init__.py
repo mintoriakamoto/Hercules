@@ -335,6 +335,16 @@ RECALL_SCHEMA = {
         "type": "object",
         "properties": {
             "query": {"type": "string", "description": "What to search for."},
+            "tags": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Optional tags to filter recalled memories. Overrides default recall tags when provided.",
+            },
+            "tags_match": {
+                "type": "string",
+                "enum": ["any", "all", "any_strict", "all_strict"],
+                "description": "How to match tags: 'any' (default) matches memories with at least one tag, 'all' requires every tag.",
+            },
         },
         "required": ["query"],
     },
@@ -2192,7 +2202,12 @@ class HindsightMemoryProvider(MemoryProvider):
                     "budget": self._budget,
                     "max_tokens": self._recall_max_tokens,
                 }
-                if self._recall_tags:
+                call_tags = _normalize_retain_tags(args.get("tags"))
+                call_tags_match = args.get("tags_match")
+                if call_tags:
+                    recall_kwargs["tags"] = call_tags
+                    recall_kwargs["tags_match"] = call_tags_match or "any"
+                elif self._recall_tags:
                     recall_kwargs["tags"] = self._recall_tags
                     recall_kwargs["tags_match"] = self._recall_tags_match
                 if self._recall_types:

@@ -12,9 +12,10 @@ Config keys this provider responds to::
       extract_backend: "exa"     # explicit per-capability
       backend: "exa"             # shared fallback for both
 
-Env var::
+Env vars::
 
-    EXA_API_KEY=...    # https://exa.ai (paid tier; free trial available)
+    EXA_API_KEY=...              # https://exa.ai (paid tier; free trial available)
+    EXA_SEARCH_TYPE=auto         # "auto" (default), "neural", "keyword", "fast", "deep", etc.
 
 The previous in-tree implementation lived at
 ``tools.web_tools._exa_search`` / ``_exa_extract``; this file is the
@@ -76,6 +77,26 @@ def _get_exa_client() -> Any:
     return client
 
 
+def _get_search_type() -> str:
+    """Read the Exa search type from config.yaml (``web.exa.search_type``),
+    falling back to the ``EXA_SEARCH_TYPE`` env var, then ``"auto"``."""
+    try:
+        from hercules_cli.config import load_config
+
+        cfg = load_config()
+        web_sec = cfg.get("web") if isinstance(cfg, dict) else None
+        exa_sec = web_sec.get("exa") if isinstance(web_sec, dict) else None
+        if isinstance(exa_sec, dict):
+            val = exa_sec.get("search_type")
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+    except Exception:
+        pass
+    from agent.web_search_provider import get_provider_env
+
+    return get_provider_env("EXA_SEARCH_TYPE") or "auto"
+
+
 def _reset_client_for_tests() -> None:
     """Drop the cached Exa client so tests can re-instantiate cleanly."""
     import tools.web_tools as _wt
@@ -124,12 +145,19 @@ class ExaWebSearchProvider(WebSearchProvider):
             if is_interrupted():
                 return {"success": False, "error": "Interrupted"}
 
-            logger.info("Exa search: '%s' (limit=%d)", query, limit)
-            response = _get_exa_client().search(
-                query,
-                num_results=limit,
-                contents={"highlights": True},
+            search_type = _get_search_type()
+
+            search_kwargs: Dict[str, Any] = {
+                "num_results": limit,
+                "type": search_type,
+                "contents": {"highlights": True},
+            }
+
+            logger.info(
+                "Exa search: '%s' (limit=%d, type=%s)",
+                query, limit, search_type,
             )
+            response = _get_exa_client().search(query, **search_kwargs)
 
             web_results = []
             for i, result in enumerate(response.results or []):
@@ -216,6 +244,12 @@ class ExaWebSearchProvider(WebSearchProvider):
                     "key": "EXA_API_KEY",
                     "prompt": "Exa API key",
                     "url": "https://exa.ai",
+                },
+                {
+                    "key": "EXA_SEARCH_TYPE",
+                    "prompt": "Search type (auto/neural/keyword/fast/deep)",
+                    "optional": True,
+                    "default": "auto",
                 },
             ],
         }

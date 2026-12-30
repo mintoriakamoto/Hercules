@@ -298,11 +298,134 @@ class LangfuseObserver:
         agent.run_conversation = traced_run_conversation
         return agent
 
+    def score(
+        self,
+        name: str = "quality",
+        value: Any = None,
+        *,
+        trace_id: Optional[str] = None,
+        data_type: str = "",
+        comment: str = "",
+    ) -> bool:
+        """Score the current or specified trace.
+
+        Args:
+            name: Score name (e.g. "quality", "relevance", "helpfulness")
+            value: Score value — numeric (0.0–1.0) or string for categorical
+            trace_id: Explicit trace ID; uses current trace if omitted
+            data_type: "NUMERIC", "BOOLEAN", or "CATEGORICAL"
+            comment: Free-text explanation
+
+        Returns:
+            True if score was submitted
+        """
+        tid = trace_id or (self._current_trace.id if self._current_trace else None)
+        if not tid:
+            logger.warning("[Langfuse] No active trace to score")
+            return False
+
+        kwargs: Dict[str, Any] = {"trace_id": tid, "name": name, "value": value}
+        if data_type:
+            kwargs["data_type"] = data_type
+        if comment:
+            kwargs["comment"] = comment
+
+        try:
+            _score_fn = getattr(self.client, "create_score", None) or self.client.score
+            _score_fn(**kwargs)
+            return True
+        except Exception as exc:
+            logger.warning(f"[Langfuse] Scoring failed: {exc}")
+            return False
+
+    def get_prompt(
+        self,
+        name: str,
+        *,
+        version: Optional[int] = None,
+        label: str = "",
+        cache_ttl_seconds: int = 300,
+    ) -> Any:
+        """Fetch a prompt template from Langfuse prompt management.
+
+        Args:
+            name: Prompt name as registered in Langfuse
+            version: Specific version number (latest if omitted)
+            label: Version label (e.g. "production", "staging")
+            cache_ttl_seconds: Local cache TTL
+
+        Returns:
+            Langfuse prompt object, or None on failure
+        """
+        kwargs: Dict[str, Any] = {"name": name}
+        if version is not None:
+            kwargs["version"] = version
+        if label:
+            kwargs["label"] = label
+        if cache_ttl_seconds:
+            kwargs["cache_ttl_seconds"] = cache_ttl_seconds
+
+        try:
+            return self.client.get_prompt(**kwargs)
+        except Exception as exc:
+            logger.warning(f"[Langfuse] get_prompt('{name}') failed: {exc}")
+            return None
+
+    def compile_prompt(
+        self,
+        name: str,
+        variables: Optional[Dict[str, str]] = None,
+        **kwargs,
+    ) -> Optional[str]:
+        """Fetch and compile a prompt template with variables.
+
+        Args:
+            name: Prompt name in Langfuse
+            variables: Template variable substitutions
+            **kwargs: Passed to get_prompt()
+
+        Returns:
+            Rendered prompt string, or None on failure
+        """
+        prompt = self.get_prompt(name, **kwargs)
+        if prompt is None:
+            return None
+        try:
+            return prompt.compile(**(variables or {}))
+        except Exception as exc:
+            logger.warning(f"[Langfuse] compile_prompt('{name}') failed: {exc}")
+            return None
+
     def flush(self):
         """Flush all pending events to Langfuse."""
         if self._client:
             self._client.flush()
-            logger.info("✓ Langfuse events flushed")
+            logger.info("Langfuse events flushed")
+
+
+def observe(name: Optional[str] = None, *, as_type: Optional[str] = None):
+    """Decorator for automatic function-level Langfuse tracing.
+
+    Falls back to a no-op when the Langfuse SDK is not installed.
+
+    Example::
+
+        @observe(name="retrieve-docs")
+        def retrieve(query: str) -> list:
+            ...
+    """
+    try:
+        from langfuse.decorators import observe as _obs
+        kwargs: Dict[str, Any] = {}
+        if name is not None:
+            kwargs["name"] = name
+        if as_type is not None:
+            kwargs["as_type"] = as_type
+        return _obs(**kwargs)
+    except Exception:
+        def _passthrough(fn):
+            return fn
+        return _passthrough
 
 
 def get_observer(enable: bool = True) -> Optional[LangfuseObserver]:

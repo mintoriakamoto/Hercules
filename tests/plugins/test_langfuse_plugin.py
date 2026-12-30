@@ -31,7 +31,6 @@ class TestManifest:
         data = yaml.safe_load((PLUGIN_DIR / "plugin.yaml").read_text())
         assert data["name"] == "langfuse"
         assert data["version"]
-        # All six hooks the plugin implements.
         assert set(data["hooks"]) == {
             "pre_api_request",
             "post_api_request",
@@ -39,6 +38,7 @@ class TestManifest:
             "post_llm_call",
             "pre_tool_call",
             "post_tool_call",
+            "on_session_end",
         }
         # Required env vars are the user-facing HERCULES_ prefixed keys.
         assert "HERCULES_LANGFUSE_PUBLIC_KEY" in data["requires_env"]
@@ -1121,3 +1121,270 @@ class TestUsageFromSanitizedResponse:
 
         assert seen["resp"] is resp
         assert captured["usage_details"] == {"input": 7, "output": 3}
+
+
+# ---------------------------------------------------------------------------
+# Scoring API
+# ---------------------------------------------------------------------------
+
+
+class TestScoreTrace:
+    def _fresh_plugin(self):
+        sys.modules.pop("plugins.observability.langfuse", None)
+        return importlib.import_module("plugins.observability.langfuse")
+
+    def test_score_trace_returns_false_without_client(self, monkeypatch):
+        mod = self._fresh_plugin()
+        monkeypatch.setattr(mod, "_get_langfuse", lambda: None)
+        assert mod.score_trace(trace_id="t1", name="quality", value=0.9) is False
+
+    def test_score_trace_returns_false_without_trace_id(self, monkeypatch):
+        mod = self._fresh_plugin()
+        monkeypatch.setattr(mod, "_get_langfuse", lambda: object())
+        mod._TRACE_STATE.clear()
+        assert mod.score_trace(task_id="x", session_id="y", name="q", value=1) is False
+
+    def test_score_trace_submits_to_client(self, monkeypatch):
+        mod = self._fresh_plugin()
+        scored = []
+
+        class _Client:
+            def create_score(self, **kw):
+                scored.append(kw)
+
+        monkeypatch.setattr(mod, "_get_langfuse", lambda: _Client())
+        result = mod.score_trace(trace_id="trace-99", name="quality", value=0.95)
+        assert result is True
+        assert len(scored) == 1
+        assert scored[0]["trace_id"] == "trace-99"
+        assert scored[0]["name"] == "quality"
+        assert scored[0]["value"] == 0.95
+
+    def test_score_trace_resolves_from_state(self, monkeypatch):
+        mod = self._fresh_plugin()
+        scored = []
+
+        class _Client:
+            def create_score(self, **kw):
+                scored.append(kw)
+
+        monkeypatch.setattr(mod, "_get_langfuse", lambda: _Client())
+        state = mod.TraceState(trace_id="resolved-id", root_ctx=None, root_span=None)
+        task_key = mod._trace_key("task-1", "session-1")
+        monkeypatch.setitem(mod._TRACE_STATE, task_key, state)
+
+        result = mod.score_trace(task_id="task-1", session_id="session-1", name="q", value=1)
+        assert result is True
+        assert scored[0]["trace_id"] == "resolved-id"
+
+    def test_score_trace_passes_optional_fields(self, monkeypatch):
+        mod = self._fresh_plugin()
+        scored = []
+
+        class _Client:
+            def create_score(self, **kw):
+                scored.append(kw)
+
+        monkeypatch.setattr(mod, "_get_langfuse", lambda: _Client())
+        mod.score_trace(
+            trace_id="t1",
+            name="status",
+            value="error",
+            data_type="CATEGORICAL",
+            comment="something broke",
+            observation_id="obs-1",
+            config_id="cfg-1",
+        )
+        assert scored[0]["data_type"] == "CATEGORICAL"
+        assert scored[0]["comment"] == "something broke"
+        assert scored[0]["observation_id"] == "obs-1"
+        assert scored[0]["config_id"] == "cfg-1"
+
+
+class TestOnSessionEnd:
+    def _fresh_plugin(self):
+        sys.modules.pop("plugins.observability.langfuse", None)
+        return importlib.import_module("plugins.observability.langfuse")
+
+    def test_on_session_end_scores_completed(self, monkeypatch):
+        mod = self._fresh_plugin()
+        scored = []
+
+        class _Client:
+            def create_score(self, **kw):
+                scored.append(kw)
+
+        monkeypatch.setattr(mod, "_get_langfuse", lambda: _Client())
+        state = mod.TraceState(trace_id="sess-trace", root_ctx=None, root_span=None)
+        task_key = mod._trace_key("task-s", "session-s")
+        monkeypatch.setitem(mod._TRACE_STATE, task_key, state)
+
+        mod.on_session_end(
+            task_id="task-s",
+            session_id="session-s",
+            completed=True,
+        )
+
+        names = [s["name"] for s in scored]
+        assert "session_status" in names
+        status_score = next(s for s in scored if s["name"] == "session_status")
+        assert status_score["value"] == "completed"
+
+    def test_on_session_end_records_interrupted_status(self, monkeypatch):
+        mod = self._fresh_plugin()
+        scored = []
+
+        class _Client:
+            def create_score(self, **kw):
+                scored.append(kw)
+
+        monkeypatch.setattr(mod, "_get_langfuse", lambda: _Client())
+        state = mod.TraceState(trace_id="sess-err", root_ctx=None, root_span=None)
+        task_key = mod._trace_key("task-e", "session-e")
+        monkeypatch.setitem(mod._TRACE_STATE, task_key, state)
+
+        mod.on_session_end(
+            task_id="task-e",
+            session_id="session-e",
+            interrupted=True,
+        )
+
+        status_score = next(s for s in scored if s["name"] == "session_status")
+        assert status_score["value"] == "interrupted"
+
+    def test_on_session_end_uses_completed_trace_id(self, monkeypatch):
+        """Session-end scoring works even after _finish_trace removed the state."""
+        mod = self._fresh_plugin()
+        scored = []
+
+        class _Client:
+            def create_score(self, **kw):
+                scored.append(kw)
+
+        monkeypatch.setattr(mod, "_get_langfuse", lambda: _Client())
+        task_key = mod._trace_key("task-c", "session-c")
+        monkeypatch.setitem(mod._COMPLETED_TRACE_IDS, task_key, "completed-tid")
+
+        mod.on_session_end(
+            task_id="task-c",
+            session_id="session-c",
+            completed=True,
+        )
+
+        assert len(scored) == 1
+        assert scored[0]["trace_id"] == "completed-tid"
+        assert scored[0]["value"] == "completed"
+
+    def test_on_session_end_noop_without_client(self, monkeypatch):
+        mod = self._fresh_plugin()
+        monkeypatch.setattr(mod, "_get_langfuse", lambda: None)
+        mod.on_session_end(session_id="s", task_id="t")
+
+
+# ---------------------------------------------------------------------------
+# Prompt management
+# ---------------------------------------------------------------------------
+
+
+class TestPromptManagement:
+    def _fresh_plugin(self):
+        sys.modules.pop("plugins.observability.langfuse", None)
+        return importlib.import_module("plugins.observability.langfuse")
+
+    def test_get_prompt_returns_fallback_without_client(self, monkeypatch):
+        mod = self._fresh_plugin()
+        monkeypatch.setattr(mod, "_get_langfuse", lambda: None)
+        assert mod.get_prompt("my-prompt", fallback="default") == "default"
+
+    def test_get_prompt_returns_none_without_client_no_fallback(self, monkeypatch):
+        mod = self._fresh_plugin()
+        monkeypatch.setattr(mod, "_get_langfuse", lambda: None)
+        assert mod.get_prompt("my-prompt") is None
+
+    def test_get_prompt_calls_client(self, monkeypatch):
+        mod = self._fresh_plugin()
+
+        class _Prompt:
+            def compile(self, **kw):
+                return "compiled"
+
+        class _Client:
+            def get_prompt(self, **kw):
+                return _Prompt()
+
+        monkeypatch.setattr(mod, "_get_langfuse", lambda: _Client())
+        result = mod.get_prompt("test-prompt")
+        assert result is not None
+
+    def test_compile_prompt_substitutes_variables(self, monkeypatch):
+        mod = self._fresh_plugin()
+
+        class _Prompt:
+            def compile(self, **kw):
+                return f"Hello {kw.get('name', 'world')}"
+
+        class _Client:
+            def get_prompt(self, **kw):
+                return _Prompt()
+
+        monkeypatch.setattr(mod, "_get_langfuse", lambda: _Client())
+        result = mod.compile_prompt("greeting", variables={"name": "Hercules"})
+        assert result == "Hello Hercules"
+
+    def test_compile_prompt_returns_fallback_on_failure(self, monkeypatch):
+        mod = self._fresh_plugin()
+        monkeypatch.setattr(mod, "_get_langfuse", lambda: None)
+        result = mod.compile_prompt("missing", fallback="default prompt")
+        assert result == "default prompt"
+
+
+# ---------------------------------------------------------------------------
+# @observe() decorator
+# ---------------------------------------------------------------------------
+
+
+class TestObserveDecorator:
+    def _fresh_plugin(self):
+        sys.modules.pop("plugins.observability.langfuse", None)
+        return importlib.import_module("plugins.observability.langfuse")
+
+    def test_observe_passthrough_without_sdk(self, monkeypatch):
+        mod = self._fresh_plugin()
+        monkeypatch.setattr(mod, "_langfuse_observe", None)
+
+        @mod.observe(name="my-step")
+        def my_func(x):
+            return x + 1
+
+        assert my_func(5) == 6
+
+    def test_observe_passthrough_without_client(self, monkeypatch):
+        mod = self._fresh_plugin()
+        monkeypatch.setattr(mod, "_get_langfuse", lambda: None)
+
+        @mod.observe(name="my-step")
+        def my_func(x):
+            return x * 2
+
+        assert my_func(3) == 6
+
+    def test_observe_uses_langfuse_decorator_when_available(self, monkeypatch):
+        mod = self._fresh_plugin()
+        decorator_calls = []
+
+        def fake_observe(**kwargs):
+            decorator_calls.append(kwargs)
+            def wrapper(fn):
+                return fn
+            return wrapper
+
+        monkeypatch.setattr(mod, "_langfuse_observe", fake_observe)
+        monkeypatch.setattr(mod, "_get_langfuse", lambda: object())
+
+        @mod.observe(name="traced-step", as_type="generation")
+        def traced_fn():
+            pass
+
+        assert len(decorator_calls) == 1
+        assert decorator_calls[0]["name"] == "traced-step"
+        assert decorator_calls[0]["as_type"] == "generation"

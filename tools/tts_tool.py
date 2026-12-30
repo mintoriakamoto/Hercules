@@ -1048,14 +1048,56 @@ def _generate_elevenlabs(
     else:
         output_format = "mp3_44100_128"
 
-    ElevenLabs = _import_elevenlabs()
-    client = ElevenLabs(api_key=api_key)
-    audio_generator = client.text_to_speech.convert(
-        text=text,
-        voice_id=voice_id,
-        model_id=model_id,
-        output_format=output_format,
+    speed = el_config.get("speed", tts_config.get("speed"))
+
+    # Build VoiceSettings only when the user explicitly configured at least one
+    # knob — otherwise let the API apply its own per-voice defaults.
+    voice_settings = None
+    _vs_floats = {
+        "stability": el_config.get("stability", get_env_value("ELEVENLABS_STABILITY")),
+        "similarity_boost": el_config.get(
+            "similarity_boost", get_env_value("ELEVENLABS_SIMILARITY_BOOST")
+        ),
+        "style": el_config.get("style", get_env_value("ELEVENLABS_STYLE")),
+    }
+    _vs_bool = el_config.get(
+        "use_speaker_boost", get_env_value("ELEVENLABS_USE_SPEAKER_BOOST")
     )
+    vs_kwargs: Dict[str, Any] = {}
+    for k, v in _vs_floats.items():
+        if v is not None:
+            try:
+                vs_kwargs[k] = float(v)
+            except (TypeError, ValueError):
+                pass
+    if _vs_bool is not None:
+        vs_kwargs["use_speaker_boost"] = _config_bool(_vs_bool)
+    if speed is not None:
+        try:
+            vs_kwargs["speed"] = float(speed)
+        except (TypeError, ValueError):
+            pass
+    ElevenLabs = _import_elevenlabs()
+
+    if vs_kwargs:
+        try:
+            from elevenlabs import VoiceSettings
+        except ImportError:
+            VoiceSettings = None
+        if VoiceSettings is not None:
+            voice_settings = VoiceSettings(**vs_kwargs)
+    client = ElevenLabs(api_key=api_key)
+
+    convert_kwargs: Dict[str, Any] = {
+        "text": text,
+        "voice_id": voice_id,
+        "model_id": model_id,
+        "output_format": output_format,
+    }
+    if voice_settings is not None:
+        convert_kwargs["voice_settings"] = voice_settings
+
+    audio_generator = client.text_to_speech.convert(**convert_kwargs)
 
     # audio_generator yields chunks -- write them all
     with open(output_path, "wb") as f:
