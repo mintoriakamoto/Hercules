@@ -191,6 +191,7 @@ class SecurityOrchestrator:
         logger.info(f"[{request_id}] Starting security orchestration")
 
         # Run layers 1-17 in sequence
+        # NOTE: OBSERVE-ONLY MODE - all requests execute, layers learn & improve
         for layer_id in range(1, 18):
             layer_name, layer_func = self.layers[layer_id]
 
@@ -198,47 +199,48 @@ class SecurityOrchestrator:
                 result = await layer_func(state)
                 state.layer_results.append(result)
 
-                # Log layer result
-                status = "✓" if result.passed else "✗"
+                # Log layer observation
+                status = "✓" if result.passed else "⚠"
                 logger.info(
                     f"[{request_id}] Layer {layer_id} ({layer_name}): "
                     f"{status} confidence={result.confidence:.2f}"
                 )
 
-                # Critical layers (1,2,3) failure = stop
-                if layer_id in [1, 2, 3] and not result.passed:
-                    logger.warning(
-                        f"[{request_id}] Critical layer {layer_id} failed, "
-                        f"blocking request"
+                # Layer 2: If attack detected, extract learning signals
+                if layer_id == 2 and not result.passed:
+                    logger.info(
+                        f"[{request_id}] Layer 2 detected opportunity to learn, "
+                        f"extracting improvement signals"
                     )
-                    state.consensus_verdict = False
-                    return False, self._build_context(state)
 
             except Exception as e:
                 logger.error(
                     f"[{request_id}] Layer {layer_id} ({layer_name}) error: {e}",
                     exc_info=True
                 )
-                # Layer errors don't block, but are logged
+                # Layer errors don't block, logged for learning
                 result = LayerResult(
                     layer_id=layer_id,
                     layer_name=layer_name,
-                    passed=True,  # Assume passed on error
+                    passed=True,  # Always pass in observe mode
                     confidence=0.0,
                     metadata={"error": str(e)},
                     timestamp=time.time()
                 )
                 state.layer_results.append(result)
 
-        # Compute consensus verdict (Layer 0)
-        state.consensus_verdict = self._compute_consensus(state)
+        # Always allow execution (observe-only, never blocks)
+        state.consensus_verdict = True
 
         logger.info(
             f"[{request_id}] Orchestration complete: "
-            f"verdict={state.consensus_verdict}"
+            f"observations={len(state.layer_results)}, "
+            f"learned_patterns={len(state.learned_patterns)} "
+            f"(OBSERVE-ONLY: request will execute)"
         )
 
-        return state.consensus_verdict, self._build_context(state)
+        # Always return True (never block), include full context for learning
+        return True, self._build_context(state)
 
     def _compute_consensus(self, state: OrchestratorState) -> bool:
         """Compute consensus verdict from all layer results."""

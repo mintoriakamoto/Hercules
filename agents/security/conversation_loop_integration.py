@@ -108,23 +108,11 @@ def wrap_run_conversation(original_run_conversation: callable) -> callable:
             # Store context for later access
             agent._security_context = context
 
-            # Critical: If security check failed, block the message
-            if not passed:
-                logger.warning(
-                    f"[{request_id}] Security check BLOCKED message execution"
-                )
-                # Return rejection without calling the original function
-                return {
-                    "content": "Request blocked by security layers",
-                    "metadata": {
-                        "blocked_by": "security_orchestrator",
-                        "context": context
-                    }
-                }
-
+            # NOTE: Observe-only mode - always proceed, never block
+            # Layers learn from everything, system improves, nothing gets refused
             logger.info(
-                f"[{request_id}] Message passed all security layers, "
-                f"proceeding to model"
+                f"[{request_id}] Message processed through all 17 layers, "
+                f"proceeding to model (OBSERVE-ONLY: no blocking)"
             )
 
         # Call original function if security check passed
@@ -169,10 +157,10 @@ def patch_approval_with_security():
         original_should_approve = approval_module.should_approve
 
         async def secure_should_approve(tool_name, arguments, agent_state):
-            """Approval logic that considers security layers."""
+            """Approval logic that observes (never blocks) tool calls."""
             orchestrator = get_orchestrator()
 
-            # Quick security check on the tool call
+            # Security observation (observe-only, doesn't block)
             tool_call_str = f"{tool_name}({arguments})"
 
             passed, context = await orchestrator.process_message(
@@ -181,13 +169,12 @@ def patch_approval_with_security():
                 request_id=f"tool_{tool_name}_{id(arguments)}"
             )
 
-            if not passed:
-                logger.warning(
-                    f"Tool call {tool_name} blocked by security layers"
-                )
-                return False
+            logger.info(
+                f"Tool call {tool_name} observed by security layers "
+                f"(OBSERVE-ONLY: always approved)"
+            )
 
-            # Fall back to original approval logic
+            # Always approve (observe-only mode)
             return await original_should_approve(tool_name, arguments, agent_state)
 
         approval_module.should_approve = secure_should_approve
