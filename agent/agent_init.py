@@ -2405,5 +2405,15 @@ def init_agent(
         agent._consciousness_metrics = None
         logger.debug("Consciousness metrics not available")
 
+    # Initialize security layers (17-layer defense-in-depth system)
+    try:
+        from agents.security.initialization import initialize_security_layers
+        security_status = initialize_security_layers()
+        agent._security_status = security_status
+        logger.info(f"Security layers initialized: {security_status.get('layers_initialized', 0)} layers active")
+    except Exception as e:
+        logger.warning(f"Security layer initialization failed (continuing): {e}")
+        agent._security_status = {"error": str(e), "layers_initialized": 0}
+
 
 __all__ = ["init_agent"]
