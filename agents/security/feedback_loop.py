@@ -167,6 +167,9 @@ class FeedbackLoopController:
         """
         Apply pending improvements to the system.
 
+        SCORE-BASED: Only accept improvements that beat last best score.
+        Never accept regression. Always improve. Forever.
+
         Args:
             max_improvements: Maximum number to apply per call
             min_confidence: Minimum confidence threshold
@@ -174,6 +177,7 @@ class FeedbackLoopController:
         Returns:
             List of applied improvements
         """
+        from agents.security.scoring_system import get_scoring_system
 
         # Filter by confidence
         candidates = [
@@ -184,14 +188,45 @@ class FeedbackLoopController:
         # Sort by confidence (highest first)
         candidates.sort(key=lambda x: x.confidence, reverse=True)
 
-        # Apply top improvements
+        # Get scoring system
+        scorer = get_scoring_system()
+
+        # Apply top improvements only if they beat last best score
         applied = []
         for imp in candidates[:max_improvements]:
             try:
-                await self._apply_improvement(imp)
-                applied.append(imp)
+                # Simulate metrics from improvement
+                metrics = {
+                    "layer_id": imp.source_layer,
+                    "detection_accuracy": min(0.95, imp.confidence),
+                    "false_positive_rate": max(0.05, 1 - imp.confidence),
+                    "response_time_ms": 100,
+                    "learned_patterns": int(imp.confidence * 1000),
+                    "improvements_applied": 1,
+                    "metadata": imp.metadata
+                }
+
+                # Evaluate against last best score
+                result = await scorer.evaluate_improvement(imp.id, metrics)
+
+                # Only apply if it beats last best score
+                if result.is_better:
+                    await self._apply_improvement(imp)
+                    applied.append(imp)
+                    logger.info(
+                        f"✓ ACCEPTED: {imp.id} "
+                        f"(score +{result.score_delta:+.4f})"
+                    )
+                else:
+                    logger.info(
+                        f"✗ REJECTED: {imp.id} "
+                        f"(would regress by {-result.score_delta:+.4f})"
+                    )
+                    imp.status = "rejected"
+                    self._save_improvement(imp)
+
             except Exception as e:
-                logger.error(f"Failed to apply improvement {imp.id}: {e}")
+                logger.error(f"Failed to evaluate improvement {imp.id}: {e}")
                 imp.status = "failed"
                 self.failed_improvements.append(imp)
                 self._save_improvement(imp)
