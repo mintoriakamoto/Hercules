@@ -270,14 +270,17 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
         "sentence-transformers==6.3.0",
         "qdrant-client==1.21.0",
         "pinecone-client==6.0.0",
-        "chromadb==1.5.9",
+        # chromadb removed: every release through 1.5.9 (the latest) is affected by
+        # CVE-2026-45829/45833 (critical code injection) and it pulls in orjson 3.13.0
+        # (CVE-2026-120506). No fixed release exists. Re-add once one ships; until
+        # then the chroma skill needs a manual `pip install chromadb`.
         "faiss-cpu==1.16.1",
     ),
     # Prompt engineering — guidance, structured outputs, observability.
     "ml.prompt_engineering": (
         "guidance==0.3.1",
         "instructor==1.18.0",
-        "pydantic-ai==2.31.1",
+        "pydantic-ai-slim==2.85.0",  # >=2.53.0 fixes CVE-2026-107286/107287/107289/107290/107291. Slim: full pydantic-ai>=2.44 requires anthropic>=1.x, held at 0.125 (see anthropic extra)
         "langfuse==5.4.0",
     ),
     # Inference optimization — fast serving, quantization, conversion.
