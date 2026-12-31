@@ -61,7 +61,7 @@ impl PermissionChecker {
     /// Grant permission to agent (O(1) insert)
     pub fn grant_permission(&mut self, agent_id: impl Into<String>, permission: PermissionType) {
         let agent_id = agent_id.into();
-        let mut perms = self.permissions.get(agent_id).cloned().unwrap_or_default();
+        let mut perms = self.permissions.get(&agent_id).cloned().unwrap_or_default();
         if !perms.contains(&permission) {
             perms.push(permission);
         }

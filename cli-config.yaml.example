@@ -63,6 +63,13 @@ model:
   #
   # context_length: 131072
   #
+  # min_context_length: lowest context window Hercules will accept before it
+  #   refuses to start on a model (default 64000). Lower it to run a small
+  #   local model (e.g. a 32K Ollama model); pair it with the `local_lean`
+  #   toolset, since the full tool schema alone is ~20K tokens. Floor 4096.
+  #
+  # min_context_length: 32000
+  #
   # max_tokens: OUTPUT cap — maximum tokens the model may generate per response.
   #   Unrelated to how long your conversation history can be.
   #   The OpenAI-standard name "max_tokens" is a misnomer; Anthropic's native

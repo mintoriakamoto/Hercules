@@ -399,3 +399,15 @@ def test_malformed_model_id_and_nonfinite_cost_fail_closed():
         assert not RoutingSecurityValidator.validate_model_name(name)
     for multiplier in (float("nan"), float("inf"), -float("inf"), True):
         assert not RoutingSecurityValidator.validate_cost_multiplier(multiplier)
+
+
+class TestFallbackIsMarked:
+    """A fallback result is flagged so callers can keep their own model."""
+
+    def test_invalid_description_is_flagged_as_fallback(self):
+        _model, decision = route_task_to_model("")
+        assert decision.is_fallback is True
+
+    def test_a_routed_task_is_not_flagged(self):
+        _model, decision = route_task_to_model("Read a file and summarise it")
+        assert decision.is_fallback is False

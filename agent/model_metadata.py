@@ -260,6 +260,44 @@ DEFAULT_FALLBACK_CONTEXT = CONTEXT_PROBE_TIERS[0]
 # Sessions, model switches, and cron jobs should reject models below this.
 MINIMUM_CONTEXT_LENGTH = 64_000
 
+# Lowest value ``model.min_context_length`` may be set to. Below this the
+# system prompt alone does not fit.
+_MIN_CONTEXT_LENGTH_FLOOR = 4_096
+
+
+def get_minimum_context_length() -> int:
+    """The context window a model must have before Hercules will run on it.
+
+    ``MINIMUM_CONTEXT_LENGTH`` (64K) unless the operator lowers or raises it
+    with ``model.min_context_length`` in config.yaml. The default exists
+    because the full tool schema plus system prompt is large; a local model
+    with a 16K-32K window can still be useful with a trimmed toolset (see
+    ``toolsets.local_lean``), so the floor is the operator's call rather than
+    a hard refusal. Any read failure returns the default.
+    """
+    try:
+        from hercules_cli.config import cfg_get, load_config_readonly
+
+        raw = cfg_get(
+            load_config_readonly(), "model", "min_context_length", default=None
+        )
+    except Exception:
+        return MINIMUM_CONTEXT_LENGTH
+    if raw is None or isinstance(raw, bool):
+        return MINIMUM_CONTEXT_LENGTH
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        logger.warning(
+            "model.min_context_length=%r is not an integer; using %d",
+            raw,
+            MINIMUM_CONTEXT_LENGTH,
+        )
+        return MINIMUM_CONTEXT_LENGTH
+    if value <= 0:
+        return MINIMUM_CONTEXT_LENGTH
+    return max(_MIN_CONTEXT_LENGTH_FLOOR, value)
+
 # Short-lived in-process cache for local-server context probes. Bounds the
 # probe rate when the new local-endpoint live-probe paths (reconcile-on-hit +
 # pre-defaults step 7) resolve the same model several times during one startup
@@ -627,7 +665,7 @@ def _maybe_cache_local_context_length(
     minimum-context guidance — they must not be normalized into the on-disk cache
     as if they were valid operating limits.
     """
-    if length >= MINIMUM_CONTEXT_LENGTH:
+    if length >= get_minimum_context_length():
         save_context_length(model, base_url, length)
 
 
@@ -650,14 +688,15 @@ def _reconcile_local_cached_context_length(
     """
     live_ctx = _query_local_context_length(model, base_url, api_key=api_key)
     if live_ctx and live_ctx > 0 and live_ctx != cached:
-        if live_ctx < MINIMUM_CONTEXT_LENGTH:
+        _min_ctx = get_minimum_context_length()
+        if live_ctx < _min_ctx:
             logger.info(
                 "Live local probe for %s@%s reports %s (< minimum %s); "
                 "invalidating stale cache — agent init should reject",
                 model,
                 base_url,
                 f"{live_ctx:,}",
-                f"{MINIMUM_CONTEXT_LENGTH:,}",
+                f"{_min_ctx:,}",
             )
             _invalidate_cached_context_length(model, base_url)
             return live_ctx
@@ -1648,7 +1687,9 @@ def query_ollama_num_ctx(model: str, base_url: str, api_key: str = "") -> Option
             for key, value in model_info.items():
                 if "context_length" in key and isinstance(value, (int, float)):
                     return int(value)
-    except (ValueError):
+    except Exception:
+        # Unreachable, slow or non-Ollama server (httpx errors are not
+        # ValueError). Callers treat None as "unknown" and carry on.
         pass
     return None
 

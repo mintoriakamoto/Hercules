@@ -45,7 +45,7 @@ from agent.message_sanitization import (
 )
 from agent.transports.model_router import route_request
 from agent.model_metadata import (
-    MINIMUM_CONTEXT_LENGTH,
+    get_minimum_context_length,
     estimate_messages_tokens_rough,
     estimate_request_tokens_rough,
     get_context_length_from_provider_error,
@@ -115,7 +115,8 @@ def _ollama_context_limit_error(agent: Any, request_tokens: int) -> Optional[str
     runtime_ctx = getattr(agent, "_ollama_num_ctx", None)
     if not isinstance(runtime_ctx, int) or runtime_ctx <= 0:
         return None
-    if runtime_ctx >= MINIMUM_CONTEXT_LENGTH:
+    min_ctx = get_minimum_context_length()
+    if runtime_ctx >= min_ctx:
         return None
 
     model = getattr(agent, "model", "") or "the selected model"
@@ -132,7 +133,7 @@ def _ollama_context_limit_error(agent: Any, request_tokens: int) -> Optional[str
         provider,
         base_url,
         runtime_ctx,
-        MINIMUM_CONTEXT_LENGTH,
+        min_ctx,
         request_tokens,
         tool_count,
         getattr(agent, "session_id", None) or "none",
@@ -140,14 +141,14 @@ def _ollama_context_limit_error(agent: Any, request_tokens: int) -> Optional[str
 
     return (
         f"Ollama loaded `{model}` with only {runtime_ctx:,} tokens of runtime "
-        f"context, but Hercules needs at least {MINIMUM_CONTEXT_LENGTH:,} tokens "
+        f"context, but Hercules needs at least {min_ctx:,} tokens "
         "for reliable tool use.\n\n"
         "Increase the Ollama context for this model and restart/reload the "
         "model before trying again. A known-good starting point is 65,536 "
         "tokens. In Hercules config, set `model.ollama_num_ctx: 65536` "
         "(and `model.context_length: 65536` if you also override the displayed "
         "model context). If you manage the model through an Ollama Modelfile, "
-        "set `PARAMETER num_ctx 65536` there instead."
+        "set `PARAMETER num_ctx 65536` there instead. To run with the smaller window anyway, lower `model.min_context_length`."
     )
 
 
