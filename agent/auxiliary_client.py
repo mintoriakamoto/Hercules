@@ -3861,7 +3861,9 @@ def _task_minimum_context_length(task: Optional[str]) -> Optional[int]:
     if not task:
         return None
     if task == "compression":
-        return MINIMUM_CONTEXT_LENGTH
+        from agent.model_metadata import get_minimum_context_length
+
+        return get_minimum_context_length()
     return None
 
 

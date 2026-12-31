@@ -41,6 +41,7 @@ from agent.iteration_budget import IterationBudget
 from agent.memory_manager import StreamingContextScrubber
 from agent.model_metadata import (
     MINIMUM_CONTEXT_LENGTH,
+    get_minimum_context_length,
     fetch_model_metadata,
     is_local_endpoint,
     query_ollama_num_ctx,
@@ -2099,17 +2100,21 @@ def init_agent(
     agent.codex_app_server_auto_compaction = codex_app_server_auto_compaction
 
     # Reject models whose context window is below the minimum required
-    # for reliable tool-calling workflows (64K tokens).
+    # for reliable tool-calling workflows (64K tokens by default; operators
+    # running small local models can lower it with model.min_context_length).
     _ctx = getattr(agent.context_compressor, "context_length", 0)
-    if _ctx and _ctx < MINIMUM_CONTEXT_LENGTH:
+    _min_ctx = get_minimum_context_length()
+    if _ctx and _ctx < _min_ctx:
         raise ValueError(
             f"Model {agent.model} has a context window of {_ctx:,} tokens, "
-            f"which is below the minimum {MINIMUM_CONTEXT_LENGTH:,} required "
+            f"which is below the minimum {_min_ctx:,} required "
             f"by Hercules Agent.  Choose a model with at least "
-            f"{MINIMUM_CONTEXT_LENGTH // 1000}K context.  If your server "
+            f"{_min_ctx // 1000}K context.  If your server "
             f"reports a window smaller than the model's true window, set "
-            f"model.context_length in config.yaml to the real value "
-            f"(this must be at least {MINIMUM_CONTEXT_LENGTH // 1000}K)."
+            f"model.context_length in config.yaml to the real value.  To run "
+            f"a small model anyway, lower model.min_context_length in "
+            f"config.yaml (and consider a lean toolset: the full tool schema "
+            f"alone is roughly 20K tokens)."
         )
 
     # Hercules 3/4 are chat models, not tool-call-tuned. The interactive

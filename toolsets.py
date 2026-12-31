@@ -618,6 +618,38 @@ TOOLSETS = {
         "tools": [],
         "includes": ["web", "vision", "image_gen"],
     },
+    # Lean toolset for small-context local models (Ollama/llama.cpp/LM Studio
+    # at 8K-32K). The full default surface is ~84 tools / ~88K chars of schema,
+    # which alone overruns a small window before any conversation. This keeps
+    # only the essentials so a small local model can still do useful work.
+    # Pair with a lowered model.min_context_length. Select with
+    # `hercules chat --toolsets local_lean` or platform_toolsets.
+    "local_lean": {
+        "description": "Minimal toolset for small-context local models: files, terminal, web, skills, memory",
+        "tools": [
+            "web_search",
+            "web_extract",
+            "terminal",
+            "process",
+            "read_file",
+            "write_file",
+            "patch",
+            "search_files",
+            "skills_list",
+            "skill_view",
+            "skill_manage",
+            "todo",
+            "memory",
+            "clarify",
+            "delegate_task",
+        ],
+        "includes": [],
+        # Posture toolset: an explicit per-session selection (like `coding`),
+        # not a permanent user-facing toolset. Marked posture so the blank-slate
+        # setup does not subtract its shared core tools (terminal, read_file, …)
+        # from the minimal surface, and so tool-config recovery leaves it alone.
+        "posture": True,
+    },
     # Coding posture (base Hercules — CLI/TUI/desktop/ACP). Auto-selected in a
     # code workspace; see agent/coding_context.py. Keeps everything you reach
     # for while pairing on code and drops the rest (messaging, tts, image_gen,

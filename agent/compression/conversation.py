@@ -174,7 +174,7 @@ def check_compression_model_feasibility(agent: Any) -> None:
             get_text_auxiliary_client,
         )
         from agent.model_metadata import (
-            MINIMUM_CONTEXT_LENGTH,
+            get_minimum_context_length,
             get_model_context_length,
         )
 
@@ -263,13 +263,14 @@ def check_compression_model_feasibility(agent: Any) -> None:
         # __init__), so the compression model must too — otherwise it
         # cannot summarise a full threshold-sized window of main-model
         # content.  Mirrors the main-model rejection pattern.
-        if aux_context and aux_context < MINIMUM_CONTEXT_LENGTH:
+        _min_ctx = get_minimum_context_length()
+        if aux_context and aux_context < _min_ctx:
             raise ValueError(
                 f"Auxiliary compression model {aux_model} has a context "
                 f"window of {aux_context:,} tokens, which is below the "
-                f"minimum {MINIMUM_CONTEXT_LENGTH:,} required by Hercules "
+                f"minimum {_min_ctx:,} required by Hercules "
                 f"Agent.  Choose a compression model with at least "
-                f"{MINIMUM_CONTEXT_LENGTH // 1000}K context (set "
+                f"{_min_ctx // 1000}K context (set "
                 f"auxiliary.compression.model in config.yaml), or set "
                 f"auxiliary.compression.context_length to override the "
                 f"detected value if it is wrong."
