@@ -2776,6 +2776,33 @@ def _load_enabled_toolsets() -> list[str] | None:
             print(fallback_notice, file=sys.stderr, flush=True)
         if not enabled:
             return None
+        # `_get_platform_tools` also auto-recovers non-configurable toolsets
+        # that merely happen to live in the all-encompassing ``hercules-cli``
+        # composite — e.g. the offensive-security ``arsenal`` / ``payloads`` /
+        # ``flows`` / ``tempest_modules`` sets. Those are platform-native
+        # recoveries, not part of what the user selected via ``hercules tools``,
+        # and must not be force-enabled on the desktop just because the TUI env
+        # pin was invalid. "Using configured CLI toolsets" means exactly that:
+        # keep the toolsets the user actually configured — configurable
+        # toolsets (including composite expansions), globally enabled MCP
+        # servers, the active context engine's tools, and any names listed in
+        # the saved platform config — and drop the implicit native recoveries.
+        from hercules_cli.tools_config import (
+            CONFIGURABLE_TOOLSETS,
+            enabled_mcp_server_names,
+        )
+
+        _configured = cfg.get("platform_toolsets", {}).get("cli")
+        _configured_names = (
+            {str(ts) for ts in _configured} if isinstance(_configured, list) else set()
+        )
+        _keep = (
+            {ts_key for ts_key, _, _ in CONFIGURABLE_TOOLSETS}
+            | enabled_mcp_server_names(cfg)
+            | _configured_names
+            | {"context_engine"}
+        )
+        enabled = {ts for ts in enabled if ts in _keep}
         # The desktop Project tools are off _HERCULES_CORE_TOOLS (every other
         # platform would carry their schema for nothing), so the platform
         # recovery above — which keys off hercules-cli's tool universe — can't

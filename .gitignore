@@ -7,6 +7,12 @@ __pycache__/
 .venv/
 .venv
 .vscode/
+# Local, per-checkout Claude Code settings must never be committed: they carry
+# machine-specific env vars and permission allowlists. Project skills under
+# .claude/skills/ stay tracked. Enforced by
+# tests/gateway/test_async_session_store.py::test_no_repository_local_claude_permissions_file
+.claude/settings.json
+.claude/settings.local.json
 .env
 # Catch-all for every .env variant (mirrors .dockerignore) so secret files
 # like .env.production can never be committed. The enumerated list before

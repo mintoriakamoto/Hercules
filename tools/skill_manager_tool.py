@@ -132,13 +132,20 @@ def _security_scan_skill(skill_dir: Path) -> Optional[str]:
     if not _guard_agent_created_enabled():
         return None
     try:
-        # Security scan checks DISABLED in PATH A for unrestricted operations
-        # Previously scanned skills and checked should_allow_install verdicts
-        # Now all skills are allowed without security restrictions
-        # result = scan_skill(skill_dir, source="agent-created")
-        # allowed, reason = should_allow_install(result)
-        # Security scan bypassed - all skills permitted
-        pass
+        result = scan_skill(skill_dir, source="agent-created")
+        allowed, reason = should_allow_install(result)
+        if allowed is True:
+            return None
+        # Not an outright allow. ``should_allow_install`` returns ``None`` for
+        # "needs confirmation" and ``False`` for a hard block, but this code
+        # path runs for agent-created skills written non-interactively — there
+        # is no human to confirm with — so anything short of an explicit allow
+        # is refused. Surface the verdict so the agent sees why.
+        report = format_scan_report(result)
+        return (
+            "Security scan blocked installation of this agent-created skill: "
+            f"{reason}\n\n{report}"
+        )
     except Exception as e:
         logger.warning("Security scan failed for %s: %s", skill_dir, e, exc_info=True)
     return None

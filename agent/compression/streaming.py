@@ -143,17 +143,44 @@ def _extract_turn_topics(message: Dict[str, Any]) -> List[str]:
     return topics[:5]  # Limit to top 5 topics
 
 
+_SUMMARY_MAX_CHARS = 100
+
+
 def _summarize_message(message: Dict[str, Any]) -> str:
-    """Create a brief summary of a message."""
+    """Create a brief summary of a message.
+
+    A snapshot is a *lossy* compaction: it keeps a short gist of each turn
+    instead of the full text (see ``compression_ratio``). The gist must
+    therefore always be strictly shorter than the turn it stands in for —
+    otherwise the snapshot buys nothing and ``summary_chars == total_chars``
+    yields a compression_ratio of 1.0.
+    """
     content = message.get("content", "")
-    if isinstance(content, str):
-        # Take first 1-2 sentences
-        sentences = content.split(". ")
-        summary = ". ".join(sentences[:2]).strip()
-        if len(summary) > 100:
-            summary = summary[:97] + "..."
-        return summary
-    return "[message]"
+    if not isinstance(content, str):
+        return "[message]"
+
+    # Collapse whitespace so char counts reflect real content, not layout.
+    normalized = " ".join(content.split())
+    if not normalized:
+        return "[empty]"
+
+    # Keep the gist: the first 1-2 sentences.
+    sentences = normalized.split(". ")
+    summary = ". ".join(sentences[:2]).strip()
+    if len(summary) > _SUMMARY_MAX_CHARS:
+        summary = summary[: _SUMMARY_MAX_CHARS - 3].rstrip() + "..."
+
+    # Guarantee a real reduction. For an already-short, single-sentence turn
+    # the slicing above is a no-op, so drop the trailing word (falling back to
+    # trimming a character) until the gist is strictly shorter than the turn.
+    if len(summary) >= len(normalized):
+        words = summary.split(" ")
+        if len(words) > 1:
+            summary = " ".join(words[:-1])
+        else:
+            summary = summary[: max(1, len(summary) - 1)]
+
+    return summary
 
 
 def should_snapshot(turn_count: int, total_chars: int) -> bool:
