@@ -14,6 +14,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from agent.performance_analytics import p95_latency  # noqa: E402
 
 GOLD_SHA256 = "bfd5ee6352b317757918a26431d356132c9d6ceea99e46ffbff54eabc9ccb5c6"
+# One raw output digest per distinct (case, rows, sequence), in sorted key order.
+# Both directions include four warmups. Replay each graph and verify each 8192-byte
+# output row against gold.json before deriving a new fingerprint.
+TIMED_OUTPUTS_SHA256 = "04c297472b94075348eca4a4d95e3e3a5331cc3aab74a984b58eaf57c98f7d30"
 ARMS = ("parent", "off", "native")
 GROUPS = {"stable": "012", "boundary": "0123"}
 
@@ -41,6 +45,9 @@ def check_outputs(root, gold):
                         f"mismatched {artifact.name}")
     for key in ("cpp", "driver", "compiler", "cpu"):
         require(native[key] == san[key], f"build mismatch in {key}")
+    for key in ("extra_flags", "focused"):
+        if key in native or key in san:
+            require(key in native and key in san and native[key] == san[key], f"build mismatch in {key}")
     require(san["binary"] != native["binary"], "same binary for both builds")
     trace_flags = ["-DTENSELERATE_DENSE_TRACE", "-fsanitize=undefined", "-fno-sanitize-recover=all"]
     require(san["options"] == native["options"] + trace_flags, "unexpected UBSan flags")
@@ -88,8 +95,12 @@ def summarize(samples, strict=False):
     return values
 
 
-def measure(report, reverse, baseline, strict=False):
+def measure(report, reverse, baseline, strict=False, workspaces=None):
     """Pair identical work across binaries. Keep each case and run separate."""
+    if workspaces is None:
+        workspaces = {}
+    outputs = {}
+    results = []
     blocks = defaultdict(list)
     for run in report["runs"]:
         require(type(run["n"]) is int and type(run["block"]) is int, "invalid block key")
@@ -112,7 +123,12 @@ def measure(report, reverse, baseline, strict=False):
                 order_flipped = (reverse and rows % 2 == 1) != (block % 2 == 1)
                 keys = groups[::-1] if order_flipped else groups
                 require(seq == (keys * 2)[:4] + keys * 14, f"group coverage in {label}")
+                require(workspaces.setdefault((case, rows), workspace) == workspace,
+                        f"workspace changed in {label}")
+                require(outputs.setdefault((case, rows, seq), digest) == digest,
+                        f"output changed on repeated schedule in {label}")
                 for run in runs:
+                    require(type(run["workspace"]) is int, f"invalid workspace in {label}")
                     require((run["seq"], run["digest"], run["workspace"]) == (seq, digest, workspace),
                             f"unmatched work or output in {label}")
                     for key, by_arm in samples.items():
@@ -127,9 +143,12 @@ def measure(report, reverse, baseline, strict=False):
                 for arm in comparisons for key, value in wall[arm].items()
                 if wall["native"][key] > value
             ]
-            yield dict(run="B" if reverse else "A", case=case, rows=rows,
-                       samples_per_arm=len(samples["wall"][comparisons[0]]), wall=wall,
-                       cpu=summarize(samples["cpu"], strict), regressions=regressions)
+            results.append(dict(run="B" if reverse else "A", case=case, rows=rows,
+                                samples_per_arm=len(samples["wall"][comparisons[0]]), wall=wall,
+                                cpu=summarize(samples["cpu"], strict), regressions=regressions))
+    fingerprint = sha256(b"".join(bytes.fromhex(outputs[k]) for k in sorted(outputs))).hexdigest()
+    require(fingerprint == TIMED_OUTPUTS_SHA256, "timed outputs differ from reference schedules")
+    yield from results
 
 
 def check(root, gold, baseline, strict=False):
@@ -142,7 +161,9 @@ def check(root, gold, baseline, strict=False):
     require(set(builds) == set(ARMS) and len(set(builds.values())) == len(ARMS)
             and all(re.fullmatch("[0-9a-f]{64}", h) for h in builds.values()), "invalid binaries")
     require(type(a["core"]) is int and a["core"] >= 0 and a["core"] == b["core"], "core mismatch")
-    results = [*measure(a, False, baseline, strict), *measure(b, True, baseline, strict)]
+    workspaces = {}
+    results = [*measure(a, False, baseline, strict, workspaces),
+               *measure(b, True, baseline, strict, workspaces)]
     passed = not any(result["regressions"] for result in results)
     return dict(cpu_gqa_passed=passed, baseline="both" if strict else baseline, executables=builds, core=a["core"],
                 sanitizer_counts=counts, results=results)

@@ -39,6 +39,19 @@ Keep the native and UBSan manifests (`native.json`, `san.json`), their
 together. The check verifies local binary, operator and driver hashes when
 those files are present. It checks 60 reference cases per build, including 120
 fallback calls, and compares matched outputs across all six binary orders.
+It checks each timing run against the reference fingerprint for the twelve
+group schedules, including warmups. Repeated executions of one schedule
+must have the same output digest. Workspace size must stay constant for a
+given input layout and row count across both runs. If either build reports
+extra compiler flags or a focused build, both manifests must agree.
+
+To reproduce the fingerprint, run the pinned graph for each layout, each
+row count from one to three and each direction. Verify each 8,192-byte
+output row against the corresponding hash in `gold.json`. Compute SHA-256
+over each complete output, then concatenate the twelve raw 32-byte digests
+in ascending order of layout name, row count and group sequence. SHA-256
+of that concatenation gives `TIMED_OUTPUTS_SHA256`.
+
 It discards the first four calls per process and recomputes median and
 nearest-rank p95 times in nanoseconds from the raw measurements.
 Wall time determines the exit status. Process CPU time appears alongside it
