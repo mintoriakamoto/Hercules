@@ -77,14 +77,18 @@ def check_outputs(root, gold):
     return native["binary"], counts
 
 
-def summarize(samples):
-    return {
-        arm: {"median_ns": median(times), "p95_ns": p95_latency(times)}
-        for arm, times in samples.items()
-    }
+def summarize(samples, strict=False):
+    values = {}
+    for arm, times in samples.items():
+        stats = {"median_ns": median(times), "p95_ns": p95_latency(times)}
+        if strict:
+            rank = (99 * len(times) + 99) // 100
+            stats["p99_ns"] = sorted(times)[rank - 1]
+        values[arm] = stats
+    return values
 
 
-def measure(report, reverse, baseline):
+def measure(report, reverse, baseline, strict=False):
     """Pair identical work across binaries. Keep each case and run separate."""
     blocks = defaultdict(list)
     for run in report["runs"]:
@@ -116,24 +120,31 @@ def measure(report, reverse, baseline):
                         require(len(times) == len(seq) and all(type(t) is int and t > 0 for t in times),
                                 f"invalid {key} timings in {label}")
                         by_arm[run["arm"]].extend(times[4:])
-            wall = summarize(samples["wall"])
-            regressions = [k for k, t in wall[baseline].items() if wall["native"][k] > t]
+            wall = summarize(samples["wall"], strict)
+            comparisons = ("parent", "off") if strict else (baseline,)
+            regressions = [
+                f"{arm}.{key}" if strict else key
+                for arm in comparisons for key, value in wall[arm].items()
+                if wall["native"][key] > value
+            ]
             yield dict(run="B" if reverse else "A", case=case, rows=rows,
-                       samples_per_arm=len(samples["wall"][baseline]), wall=wall,
-                       cpu=summarize(samples["cpu"]), regressions=regressions)
+                       samples_per_arm=len(samples["wall"][comparisons[0]]), wall=wall,
+                       cpu=summarize(samples["cpu"], strict), regressions=regressions)
 
 
-def check(root, gold, baseline):
+def check(root, gold, baseline, strict=False):
     binary, counts = check_outputs(root, gold)
+    if strict:
+        require(counts["gqa6"] == 14, "missing three-row six-query dispatch coverage")
     a, b = read(root, "separate"), read(root, "separateB")
     builds = a["executables"]
     require(builds == b["executables"] and builds["native"] == binary, "timing build mismatch")
     require(set(builds) == set(ARMS) and len(set(builds.values())) == len(ARMS)
             and all(re.fullmatch("[0-9a-f]{64}", h) for h in builds.values()), "invalid binaries")
     require(type(a["core"]) is int and a["core"] >= 0 and a["core"] == b["core"], "core mismatch")
-    results = [*measure(a, False, baseline), *measure(b, True, baseline)]
+    results = [*measure(a, False, baseline, strict), *measure(b, True, baseline, strict)]
     passed = not any(result["regressions"] for result in results)
-    return dict(cpu_gqa_passed=passed, baseline=baseline, executables=builds, core=a["core"],
+    return dict(cpu_gqa_passed=passed, baseline="both" if strict else baseline, executables=builds, core=a["core"],
                 sanitizer_counts=counts, results=results)
 
 
@@ -141,11 +152,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("extended", type=Path, help="extended result directory")
     parser.add_argument("--gold", type=Path, required=True, help="GQA reference gold.json")
-    parser.add_argument("--baseline", choices=["parent", "off"], default="parent",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--strict", action="store_true",
+                      help="require six-query coverage and compare median, p95 and p99 to both controls")
+    mode.add_argument("--baseline", choices=["parent", "off"], default="parent",
                         help="compare native with the selected binary (default: parent)")
     args = parser.parse_args()
     try:
-        report = check(args.extended, args.gold, args.baseline)
+        report = check(args.extended, args.gold, args.baseline, args.strict)
     except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError) as exc:
         parser.error(f"incomplete or invalid benchmark evidence: {exc}")
     print(json.dumps(report, indent=2))

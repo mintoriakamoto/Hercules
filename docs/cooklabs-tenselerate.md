@@ -56,3 +56,19 @@ which build that label represents in the benchmark's manifest.
 This check covers the measured CPU graphs only. GPU execution and long-context
 serving need separate hardware tests. The command leaves provider settings
 and the running server unchanged.
+
+### Check a six-query build against both controls
+
+Use the strict mode when qualifying the three-row implementation.
+
+```bash
+python3 scripts/check_tenselerate.py /path/to/results/extended --gold /path/to/gold.json --strict
+```
+
+This mode requires all 14 six-query trace hits. It checks the median and
+nearest-rank p95 and p99 of wall time against both controls separately
+in every case and both timing orders. Every regression identifies its
+control and metric, such as `off.p99_ns`. Exit 1 means at least one
+metric regressed. Exit 2 includes missing dispatch evidence. A build that
+predates the six-query path can still use the single-baseline checks.
+The report includes CPU times for diagnosis. It does not discard slow calls.
