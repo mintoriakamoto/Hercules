@@ -107,7 +107,21 @@ test('intentional or interactive desktop child processes stay documented', () =>
   assert.match(source, /'--repair', '--branch'/)
   assert.match(source, /'--update', '--branch'/)
   assert.match(source, /nodePty\.spawn\(command, args/)
-  assert.match(source, /spawn\('cmd\.exe', \['\/c', 'start'/)
+})
+
+test('desktop WSL external links use the non-shell Windows opener', () => {
+  const source = readElectronFile('main.ts')
+  const start = source.indexOf('function openExternalUrl(rawUrl)')
+  const end = source.indexOf('async function openPreviewInBrowser(rawUrl)', start)
+
+  assert.notEqual(start, -1, 'missing openExternalUrl')
+  assert.notEqual(end, -1, 'missing openExternalUrl boundary')
+
+  const snippet = source.slice(start, end)
+
+  assert.match(snippet, /const opener = wslExternalUrlOpenCommand\(url\)/)
+  assert.match(snippet, /spawn\(opener\.command, opener\.args, \{/)
+  assert.doesNotMatch(snippet, /cmd\.exe|['"]\/c['"]|shell:\s*true/)
 })
 
 test('bootstrap PowerShell runner hides Windows console children', () => {

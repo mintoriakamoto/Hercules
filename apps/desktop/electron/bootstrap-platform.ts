@@ -40,6 +40,14 @@ function isWindowsBinaryPathInWsl(
   )
 }
 
+/**
+ * Keep external URLs as data when crossing from WSL into Windows. Using
+ * `cmd.exe /c start` would reparse URL metacharacters as commands.
+ */
+function wslExternalUrlOpenCommand(url: string) {
+  return { command: 'explorer.exe', args: [url] }
+}
+
 function bundledRuntimeImportCheck(platform = process.platform) {
   return platform === 'win32' ? 'import fastapi, uvicorn, winpty' : 'import fastapi, uvicorn, ptyprocess'
 }
@@ -107,4 +115,10 @@ function detectRemoteDisplay(options: { env?: NodeJS.ProcessEnv; platform?: Node
   return null
 }
 
-export { bundledRuntimeImportCheck, detectRemoteDisplay, isWindowsBinaryPathInWsl, isWslEnvironment }
+export {
+  bundledRuntimeImportCheck,
+  detectRemoteDisplay,
+  isWindowsBinaryPathInWsl,
+  isWslEnvironment,
+  wslExternalUrlOpenCommand
+}
