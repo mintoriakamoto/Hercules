@@ -5,7 +5,8 @@ import {
   bundledRuntimeImportCheck,
   detectRemoteDisplay,
   isWindowsBinaryPathInWsl,
-  isWslEnvironment
+  isWslEnvironment,
+  wslExternalUrlOpenCommand
 } from './bootstrap-platform'
 
 test('isWslEnvironment detects WSL2 env vars on linux', () => {
@@ -23,6 +24,27 @@ test('isWindowsBinaryPathInWsl blocks Windows binary types on WSL', () => {
   assert.equal(isWindowsBinaryPathInWsl('/mnt/c/Tools/install.ps1', { isWsl: true }), true)
   assert.equal(isWindowsBinaryPathInWsl('/usr/local/bin/hercules', { isWsl: true }), false)
   assert.equal(isWindowsBinaryPathInWsl('/mnt/c/Tools/hercules.exe', { isWsl: false }), false)
+})
+
+test('wslExternalUrlOpenCommand bypasses cmd.exe and preserves URL metacharacters', () => {
+  const url = 'https://example.com/q?a=1&b=2|c^d<e>f'
+
+  assert.deepEqual(wslExternalUrlOpenCommand(url), {
+    command: 'explorer.exe',
+    args: [url]
+  })
+})
+
+test('wslExternalUrlOpenCommand preserves supported desktop URL forms', () => {
+  const urls = [
+    'http://example.com/path',
+    'https://example.com/path?q=one&lang=en',
+    'mailto:user@example.com?subject=Hello'
+  ]
+
+  for (const url of urls) {
+    assert.deepEqual(wslExternalUrlOpenCommand(url).args, [url])
+  }
 })
 
 test('bundledRuntimeImportCheck selects platform-specific import checks', () => {

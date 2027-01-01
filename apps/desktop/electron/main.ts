@@ -34,7 +34,12 @@ import { dashboardFallbackArgs, sourceDeclaresServe } from './backend-command'
 import { buildDesktopBackendEnv, normalizeHerculesHomeRoot } from './backend-env'
 import { canImportHerculesCli, verifyHerculesCli } from './backend-probes'
 import { waitForDashboardPortAnnouncement } from './backend-ready'
-import { detectRemoteDisplay, isWindowsBinaryPathInWsl, isWslEnvironment } from './bootstrap-platform'
+import {
+  detectRemoteDisplay,
+  isWindowsBinaryPathInWsl,
+  isWslEnvironment,
+  wslExternalUrlOpenCommand
+} from './bootstrap-platform'
 import { runBootstrap } from './bootstrap-runner'
 import {
   authModeFromStatus,
@@ -1065,14 +1070,15 @@ function openExternalUrl(rawUrl) {
   if (IS_WSL) {
     rememberLog(`[link] opening via WSL→Windows: ${url}`)
 
-    const proc = spawn('cmd.exe', ['/c', 'start', '""', url], {
+    const opener = wslExternalUrlOpenCommand(url)
+    const proc = spawn(opener.command, opener.args, {
       detached: true,
       stdio: 'ignore',
       windowsHide: true
     })
 
     proc.on('error', error => {
-      rememberLog(`[link] cmd.exe start failed: ${error.message}; falling back to xdg-open`)
+      rememberLog(`[link] ${opener.command} failed: ${error.message}; falling back to xdg-open`)
       shell.openExternal(url).catch(fallback => rememberLog(`[link] xdg-open failed: ${fallback.message}`))
     })
     proc.unref()
