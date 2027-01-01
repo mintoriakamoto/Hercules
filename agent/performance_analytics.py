@@ -9,9 +9,17 @@ Tracks:
 """
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Dict, List, Sequence
 from datetime import datetime
 import json
+
+
+def p95_latency(latencies: Sequence[float]) -> float:
+    """Nearest-rank p95, in the input unit. Exact ranks are one-based."""
+    if not latencies:
+        raise ValueError("p95 requires at least one latency")
+    rank = (95 * len(latencies) + 99) // 100
+    return sorted(latencies)[rank - 1]
 
 
 @dataclass
@@ -81,7 +89,7 @@ class PerformanceTracker:
         return {
             "count": len(ops),
             "avg_latency_ms": sum(latencies) / len(latencies),
-            "p95_latency_ms": sorted(latencies)[int(len(latencies) * 0.95)],
+            "p95_latency_ms": p95_latency(latencies),
             "max_latency_ms": max(latencies),
             "total_cost_usd": sum(costs),
             "avg_cost_per_op": sum(costs) / len(ops),
@@ -150,4 +158,4 @@ class PerformanceTracker:
             json.dump(data, f, indent=2)
 
 
-__all__ = ["PerformanceTracker", "PerformanceMetric"]
+__all__ = ["PerformanceTracker", "PerformanceMetric", "p95_latency"]

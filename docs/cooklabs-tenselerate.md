@@ -24,3 +24,35 @@ Start TENSELERATE first (`llama-server --port 8080`).
 `hercules doctor` fails the llama-server check only when this provider (or
 `custom` pointed at the same URL) is the configured model. Otherwise it warns.
 This is the Cooklabs default, not Ollama-only.
+
+## Check CPU attention latency before selecting a build
+
+From the Hercules checkout, point the offline check at the TENSELERATE
+GQA benchmark's original reference and extended results.
+
+```bash
+python3 scripts/check_tenselerate.py /path/to/results/extended --gold /path/to/gold.json
+```
+
+Keep the native and UBSan manifests (`native.json`, `san.json`), their
+`*-checks.json` files and both timing runs (`separate.json`, `separateB.json`)
+together. The check verifies local binary, operator and driver hashes when
+those files are present. It checks 60 reference cases per build, including 120
+fallback calls, and compares matched outputs across all six binary orders.
+It discards the first four calls per process and recomputes median and
+nearest-rank p95 times in nanoseconds from the raw measurements.
+Wall time determines the exit status. Process CPU time appears alongside it
+to help diagnose slow calls.
+Run again with `--baseline off` to compare with the third binary. Confirm
+which build that label represents in the benchmark's manifest.
+
+- Exit 0 means the candidate (`native`) matched or beat the selected baseline
+  (default `parent`) on both metrics in both runs for each one-, two- and
+  three-row case.
+- Exit 1 means a slowdown. Inspect `results[].regressions` in the JSON
+  output and keep the reference build.
+- Exit 2 means the evidence is missing, incompatible or inconsistent.
+
+This check covers the measured CPU graphs only. GPU execution and long-context
+serving need separate hardware tests. The command leaves provider settings
+and the running server unchanged.
